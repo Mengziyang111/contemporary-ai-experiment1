@@ -1,0 +1,35 @@
+{
+  "run_id": "D_se_attention",
+  "name": "CNN + augmentation + cosine + SE",
+  "best_epoch": 73,
+  "best_val_accuracy": 0.8836,
+  "best_val_loss": 0.387808544921875,
+  "parameters": 294374,
+  "training_seconds": 534.2668708998244,
+  "config": {
+    "name": "CNN + augmentation + cosine + SE",
+    "augmentation": true,
+    "scheduler": "cosine",
+    "attention": true,
+    "epochs": 80,
+    "batch_size": 256,
+    "seed": 42,
+    "optimizer": "AdamW",
+    "learning_rate": 0.001,
+    "weight_decay": 0.0005,
+    "min_lr": 1e-05,
+    "dropout": 0.2,
+    "channels": [
+      32,
+      64,
+      128
+    ],
+    "se_reduction": 8,
+    "amp": true,
+    "initialization": "Kaiming normal conv; BN scale 1; linear normal std .01",
+    "augmentation_details": "reflect padding 4, independent 32x32 crop, horizontal flip p=.5"
+  },
+  "train_examples": 45000,
+  "validation_examples": 5000,
+  "train_metric_note": "online mini-batch, with training augmentation and dropout; not an eval-mode full-train metric"
+}

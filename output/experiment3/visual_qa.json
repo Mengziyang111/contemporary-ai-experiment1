@@ -1,0 +1,22 @@
+{
+  "all_pages_inspected": true,
+  "pages": 5,
+  "pdf_sha256": "298961d51f62993c81ed092e54cc81b48bd492d158d1deb4bae3eb8175a92e07",
+  "render_dpi": 120,
+  "checks": [
+    "5页A4，符合不超过五页",
+    "已渲染并逐页视觉检查五页，无裁切、重叠或缺字",
+    "首页作者与日期下方显示完整GitHub仓库网址，链接可点击",
+    "PDF首页URI annotation与HTML href均匹配仓库链接",
+    "图表和误例标签可读，原有实验结果及日期保持不变"
+  ],
+  "png_pages_inspected": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "nul_glyphs": 0,
+  "repository_url": "https://github.com/Mengziyang111/contemporary-ai-experiment1"
+}

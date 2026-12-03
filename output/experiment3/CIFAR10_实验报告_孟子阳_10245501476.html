@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CIFAR-10 图像分类实验报告</title><style>
+    :root { color-scheme: light; --ink:#171717; --muted:#555; --paper:#fff; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#eaeaea; color:var(--ink); font-family:'Microsoft YaHei','Noto Sans CJK SC','SimHei',sans-serif; font-size:14px; line-height:1.85; }
+    main { width:min(100%, 1040px); margin:28px auto; }
+    .page { background:var(--paper); margin:0 0 22px; padding:48px 58px; box-shadow:0 1px 8px #00000010; }
+    h1 { color:#000; font-size:27px; line-height:1.45; font-weight:700; margin:0 0 9px; }
+    .subtitle { color:var(--muted); margin:0 0 25px; font-size:14px; }
+    .repository { margin:-12px 0 17px; font-size:12px; overflow-wrap:anywhere; }
+    .repository a { color:#1558a6; text-decoration:underline; }
+    h2 { font-size:17px; margin:23px 0 8px; color:#000; }
+    p { margin:10px 0 15px; text-align:justify; overflow-wrap:anywhere; }
+    table { width:100%; border-collapse:collapse; margin:17px 0; font-size:12px; line-height:1.65; table-layout:fixed; }
+    th { background:#eeeeee; color:#151515; font-weight:700; }
+    th,td { border:1px solid #dedede; padding:8px 9px; text-align:left; vertical-align:top; overflow-wrap:anywhere; }
+    tr:nth-child(even) td { background:#fafafa; }
+    thead { display:table-header-group; }
+    figure { margin:18px 0; break-inside:avoid; }
+    figure img { display:block; max-width:100%; height:auto; margin:0 auto; }
+    figcaption { color:#525252; font-size:12px; line-height:1.6; margin-top:7px; }
+    .figure-pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .figure-pair figure { margin-top:10px; }
+    pre { white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.7 Consolas,'Microsoft YaHei',monospace; background:#f4f4f4; padding:14px; }
+    .page-footer { margin-top:24px; color:#777; font-size:11px; }
+    details { margin-top:20px; } summary { cursor:pointer; font-weight:700; }
+    @media(max-width:700px) { main{margin:0 auto}.page{padding:28px 20px;box-shadow:none}.figure-pair{grid-template-columns:1fr}h1{font-size:23px} }
+    @page { size:A4; margin:17mm 17mm 15mm; }
+    @media print { body{background:white;font-size:9.5pt;line-height:1.65} main{width:auto;margin:0}.page{box-shadow:none;padding:0;margin:0;break-after:page}.page:last-child{break-after:auto}h1{font-size:19pt}h2{font-size:12pt}table{font-size:8pt}figure img{max-height:96mm;object-fit:contain}details{break-before:page} }
+    </style></head><body><main><section class="page"><h1>CIFAR-10 图像分类实验报告</h1>
+<div class="subtitle">作业三　|　孟子阳　10245501476　|　2026-12-01</div>
+<p class="repository">GitHub 仓库：<a href="https://github.com/Mengziyang111/contemporary-ai-experiment1">https://github.com/Mengziyang111/contemporary-ai-experiment1</a></p>
+<p>本实验从自建 CNN 出发，以 A→B→C→D 三个局部对照检验数据增强、余弦学习率和 SE 通道注意力。仅依据验证集选出 C 余弦调度，最佳检查点为第 58 轮。最终测试准确率 88.01%，宏平均 F1 为 0.8800。所有数字均来自保存的训练及测试结果，不预设改进必然有效。</p>
+<h2>1. 数据与评估隔离</h2>
+<table><colgroup><col style="width:25.00%"><col style="width:24.00%"><col style="width:51.00%"></colgroup><thead><tr><th>子集</th><th>图片数 / 每类</th><th>用途</th></tr></thead><tbody><tr><td>官方训练集分层抽取</td><td>45,000 / 4,500</td><td>更新权重；仅本子集用于训练增强和统计量估计</td></tr><tr><td>独立验证集</td><td>5,000 / 500</td><td>选择超参数、最佳轮次与最终方案</td></tr><tr><td>官方测试集</td><td>10,000 / 1,000</td><td>方案冻结后仅评估选中模型</td></tr></tbody></table>
+<p>图像为32×32 RGB，共十类；全部对照复用同一分层索引。验证和测试使用确定性变换，不做随机裁剪与翻转。训练子集统计 mean=[0.4918,0.4825,0.4468]，std=[0.2471,0.2435,0.2617]。运行内和运行间均按验证 accuracy 最高选型，平手取较低 val loss；测试结果不反向用于调参。</p>
+<h2>2. 自建网络与方法原理</h2>
+<table><colgroup><col style="width:17.00%"><col style="width:60.00%"><col style="width:23.00%"></colgroup><thead><tr><th>阶段</th><th>结构</th><th>输出 H×W×C</th></tr></thead><tbody><tr><td>Block 1</td><td>两次3×3 Conv-BN-ReLU + 2×2 MaxPool</td><td>16×16×32</td></tr><tr><td>Block 2</td><td>两次3×3 Conv-BN-ReLU + 2×2 MaxPool</td><td>8×8×64</td></tr><tr><td>Block 3</td><td>两次3×3 Conv-BN-ReLU + 2×2 MaxPool</td><td>4×4×128</td></tr><tr><td>分类头</td><td>GAP → Dropout(0.2) → Linear</td><td>10个 logits</td></tr></tbody></table>
+<p>卷积以局部连接和权重共享学习空间模式，ReLU 提供非线性，池化压缩空间；GAP 控制分类头参数量。分类采用自然对数交叉熵 L=-ln softmax(z)[y]，其中 z 为 logits，y 为真实类别。BN 使用训练批统计量并维护推理统计量，Dropout 在训练时随机屏蔽部分特征，验证与测试切换 eval 模式。D 仅在 C 的骨干中加入 SE：z=GAP(X)，s=sigmoid(W2 ReLU(W1 z+b1)+b2)，X_out=s*X（逐通道相乘），即从整幅特征估计通道权重并重标定。新增参数可能带来收益，也可能增加优化和过拟合风险。</p>
+<div class="page-footer">孟子阳 · 10245501476　|　第 1 / 5 节</div></section>
+<section class="page"><h1>实验设置与验证对照</h1>
+<div class="subtitle">三项改进分别比较 A/B、B/C、C/D；不比较各组测试表现</div>
+<table><colgroup><col style="width:28.00%"><col style="width:18.00%"><col style="width:18.00%"><col style="width:18.00%"><col style="width:18.00%"></colgroup><thead><tr><th>设置</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead><tbody><tr><td>计划 / 实际轮数</td><td>80 / 80</td><td>80 / 80</td><td>80 / 80</td><td>80 / 80</td></tr><tr><td>Batch size</td><td>256</td><td>256</td><td>256</td><td>256</td></tr><tr><td>初始学习率</td><td>0.001</td><td>0.001</td><td>0.001</td><td>0.001</td></tr><tr><td>Weight decay</td><td>0.0005</td><td>0.0005</td><td>0.0005</td><td>0.0005</td></tr><tr><td>随机种子</td><td>42</td><td>42</td><td>42</td><td>42</td></tr></tbody></table>
+<p>优化器为 AdamW，损失为多类交叉熵。A：无随机增强、固定学习率；B：仅增加 padding=4 的随机裁剪和水平翻转；C：在 B 上仅改为余弦调度；D：在 C 上仅加入 SE。完整配置、逐轮日志和优化器恢复状态均随代码保存。每轮保存指标，按验证规则选择 best checkpoint。</p>
+<p>补充设置：余弦最低学习率=1e-05；SE 压缩率=8；AMP=是。初始化记录：Kaiming normal conv; BN scale 1; linear normal std .01。</p>
+<table><colgroup><col style="width:22.00%"><col style="width:11.00%"><col style="width:18.00%"><col style="width:15.00%"><col style="width:16.00%"><col style="width:18.00%"></colgroup><thead><tr><th>方案</th><th>最佳轮</th><th>验证准确率</th><th>验证 loss</th><th>参数量</th><th>耗时</th></tr></thead><tbody><tr><td>A 基线</td><td>73</td><td>81.34%</td><td>1.1528</td><td>288,746</td><td>8.4 分钟</td></tr><tr><td>B 数据增强</td><td>67</td><td>88.16%</td><td>0.3939</td><td>288,746</td><td>8.3 分钟</td></tr><tr><td>C 余弦调度</td><td>58</td><td>88.62%</td><td>0.3785</td><td>288,746</td><td>8.4 分钟</td></tr><tr><td>D SE 注意力</td><td>73</td><td>88.36%</td><td>0.3878</td><td>294,374</td><td>8.9 分钟</td></tr></tbody></table>
+<figure><img src="figures/report_validation_comparison.png" alt="图1　四组最佳验证准确率；训练成本见上表，数据来自 metrics.json。"><figcaption>图1　四组最佳验证准确率；训练成本见上表，数据来自 metrics.json。</figcaption></figure>
+<h2>对照结果与成本权衡</h2>
+<p>B 相对 A 的验证准确率变化为 +6.82 个百分点；C 相对 B 为 +0.46 个百分点；D 相对 C 为 -0.26 个百分点。D 增加 +5,628 个参数，训练耗时为 C 的 1.06 倍。最终选择 C 余弦调度，依据的是实测验证指标，而不是方案复杂程度。每组仅一次运行，差值不等于统计显著性；训练耗时还受设备状态和数据加载影响。</p>
+<div class="page-footer">孟子阳 · 10245501476　|　第 2 / 5 节</div></section>
+<section class="page"><h1>学习曲线与训练诊断</h1>
+<div class="subtitle">同时检查损失、准确率及训练/验证差距</div>
+<figure><img src="figures/report_loss_curves.png" alt="图2　逐轮训练与验证损失，未平滑；A/B/C/D 对应四组。圆点为各组最佳验证准确率检查点。"><figcaption>图2　逐轮训练与验证损失，未平滑；A/B/C/D 对应四组。圆点为各组最佳验证准确率检查点。</figcaption></figure>
+<figure><img src="figures/report_accuracy_curves.png" alt="图3　逐轮训练与验证准确率，未平滑；圆点为验证选出的检查点。数据来自 history.csv。"><figcaption>图3　逐轮训练与验证准确率，未平滑；圆点为验证选出的检查点。数据来自 history.csv。</figcaption></figure>
+<p>选中方案第 58 轮的训练/验证准确率分别为 93.09%/88.62%，差值 +4.47 个百分点；末轮验证准确率为 88.34%。最终加载最佳验证检查点，而非默认末轮。训练指标在随机增强、Dropout 及参数更新过程中累计，验证使用确定性输入和 eval 模式，因此两条曲线差距不是纯粹的泛化误差估计。</p>
+<p>若训练 loss 下降而验证 loss 上升，应排查过拟合；若二者都停滞，则需检查学习率、模型容量与预处理。曲线与最佳轮次支持本次收敛诊断，但不能证明相同改进在其他种子下必然成立。</p>
+<div class="page-footer">孟子阳 · 10245501476　|　第 3 / 5 节</div></section>
+<section class="page"><h1>最终测试：总体、逐类与混淆矩阵</h1>
+<div class="subtitle">固定评估 C_cosine，不据此重新选择方案</div>
+<p>测试正确 8,801/10,000，错误 1,199，总体准确率 88.01%，宏平均 F1=0.8800。逐类准确率=该真实类别正确数/该类支持数，即 Recall；Precision 按预测类别计算，F1 为其与 Recall 的调和平均。</p>
+<table><colgroup><col style="width:23.00%"><col style="width:21.00%"><col style="width:23.00%"><col style="width:18.00%"><col style="width:15.00%"></colgroup><thead><tr><th>类别</th><th>正确/支持</th><th>准确率/Recall</th><th>Precision</th><th>F1</th></tr></thead><tbody><tr><td>airplane</td><td>893/1000</td><td>89.30%</td><td>86.78%</td><td>0.8802</td></tr><tr><td>automobile</td><td>923/1000</td><td>92.30%</td><td>96.35%</td><td>0.9428</td></tr><tr><td>bird</td><td>820/1000</td><td>82.00%</td><td>82.66%</td><td>0.8233</td></tr><tr><td>cat</td><td>788/1000</td><td>78.80%</td><td>76.88%</td><td>0.7783</td></tr><tr><td>deer</td><td>865/1000</td><td>86.50%</td><td>88.54%</td><td>0.8751</td></tr><tr><td>dog</td><td>800/1000</td><td>80.00%</td><td>85.38%</td><td>0.8260</td></tr><tr><td>frog</td><td>929/1000</td><td>92.90%</td><td>90.81%</td><td>0.9184</td></tr><tr><td>horse</td><td>892/1000</td><td>89.20%</td><td>92.15%</td><td>0.9065</td></tr><tr><td>ship</td><td>935/1000</td><td>93.50%</td><td>90.25%</td><td>0.9185</td></tr><tr><td>truck</td><td>956/1000</td><td>95.60%</td><td>90.62%</td><td>0.9304</td></tr></tbody></table>
+<figure><img src="figures/report_confusion_matrix.png" alt="图4　原始计数混淆矩阵：行=真实类别，列=预测类别，对角线为正确预测。"><figcaption>图4　原始计数混淆矩阵：行=真实类别，列=预测类别，对角线为正确预测。</figcaption></figure>
+<p>最高/最低逐类准确率为 truck 95.60% / cat 78.80%。主要单向混淆：dog→cat 118张；cat→dog 70张；automobile→truck 48张。十类支持数相等，逐类准确率宏平均等于总体准确率；宏 F1 采用不同定义。归一化矩阵及完整逐类图另存结果目录。</p>
+<div class="page-footer">孟子阳 · 10245501476　|　第 4 / 5 节</div></section>
+<section class="page"><h1>误分类、解释、局限与复现</h1>
+<div class="subtitle">真实测试样例用于诊断，不用于再次调参</div>
+<figure><img src="figures/report_error_examples.png" alt="图5　精选4张较大误分类图像；完整12张样例另见 misclassified_examples.png。索引、标签与置信度可核查。"><figcaption>图5　精选4张较大误分类图像；完整12张样例另见 misclassified_examples.png。索引、标签与置信度可核查。</figcaption></figure>
+<p>保留的 12 个错误样例中有 12 个预测置信度≥90%；该统计仅描述展示子集，不能代表全部错误。高 Softmax 置信度不保证正确。</p>
+<p>误例#4784水上飞机被判为船，水面背景可能干扰；#683船体近景缺少完整轮廓；#6522卡车车头与汽车相似。#2405虽标cat却呈蛙状，疑似标注噪声，需人工复核；本实验保留官方标签计分。以上为观察假设，热图不能证明因果，图中置信度已四舍五入。</p>
+<figure><img src="figures/report_gradcam_examples.png" alt="图6　正确与错误各1例，原图/热图成对排列；目标为已存预测类别的 logit。完整4例见 gradcam_examples.png。"><figcaption>图6　正确与错误各1例，原图/热图成对排列；目标为已存预测类别的 logit。完整4例见 gradcam_examples.png。</figcaption></figure>
+<p>Grad-CAM 以类别梯度加权卷积特征，提供预测关注区域的关联证据；末层低分辨率和插值限制定位精度，热图不能证明因果理解。该方法为额外学习，并非课件反卷积或遮挡实验。</p>
+<h2>局限与改进</h2>
+<p>记录的种子为 42，每种方案仅一次训练，无多种子均值、标准差或显著性检验。结论受当前划分和预算限制，微小差异不宜推广。后续优先多种子重复关键对照、诊断高置信错误与背景依赖；迁移学习应独立列组，避免将预训练收益混同架构收益。BN、SE、余弦调度是课件之外的补充；课件直接涉及卷积、Dropout、增强、验证选型和迁移学习。</p>
+<h2>复现与参考</h2>
+<p>运行环境摘要：运行设备=NVIDIA GeForce RTX 4060 Laptop GPU；Python=3.13.9；PyTorch=2.7.1+cu126；CUDA=12.6。</p>
+<p>运行命令见 experiment3/README.md；metadata.json 保存环境、标准化及数据哈希，selection.json 保存选型，各运行 config/history 与逐类 CSV 支持核验。相同种子不保证跨硬件逐位一致。报告重建：python experiment3/build_report.py --results-dir experiment3/results --output-dir output/experiment3。</p>
+<p>[1] CIFAR-10 官方：www.cs.toronto.edu/~kriz/cifar.html。[2] 课程 vision_07_cnns.pptx，83–117、129–137、146–152页。[3] Hu et al., Squeeze-and-Excitation Networks, CVPR 2018。[4] Loshchilov &amp; Hutter, Decoupled Weight Decay Regularization, ICLR 2019。[5] Selvaraju et al., Grad-CAM, ICCV 2017。</p>
+<div class="page-footer">孟子阳 · 10245501476　|　第 5 / 5 节</div></section></main></body></html>

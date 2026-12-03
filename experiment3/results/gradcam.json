@@ -1,0 +1,506 @@
+{
+  "selected_run": "C_cosine",
+  "checkpoint_epoch": 58,
+  "selection_sha256": "d7c55aa0ecd96254f90787ca3d3aab96e744af387ed8b7c6014e7f5737166c61",
+  "checkpoint_sha256": "fad57943374f16cbbc7ed25172386cb7e9a461e9d0b186f31638f96a71cf1516",
+  "test_predictions_sha256": "4545c8598d1900628a91a26870d2c9b6449a4d43e67120afcdf709aec7ed3101",
+  "dataset_sha256": "8d3631c09c1edac9fbb6e24275200308d97b15092f808635f356252ae4d06953",
+  "device": "cuda",
+  "explanation_precision": "float32 evaluation mode",
+  "archived_test_amp": true,
+  "selection_rule": "Within correct predictions and errors separately, take the highest-confidence sample and the remaining sample closest to that group's median confidence. Ties are resolved by the smallest test index. These examples are selected only after model selection.",
+  "sample_count": 4,
+  "method": "Grad-CAM: spatially average the target-logit gradient for each activation channel; channel-weighted sum; ReLU; divide by the positive maximum within each image.",
+  "layer": "blocks.2.features.5 (last block final ReLU, before SE/max-pooling)",
+  "cam_grid_size": [
+    8,
+    8
+  ],
+  "upsampling": {
+    "size": [
+      32,
+      32
+    ],
+    "mode": "bilinear",
+    "align_corners": false
+  },
+  "overlay": {
+    "colormap": "magma",
+    "alpha": 0.4,
+    "original_interpolation": "nearest"
+  },
+  "zero_cam_policy": "A zero or numerically negligible CAM is recorded and displayed without a heat overlay; no synthetic highlighting is substituted.",
+  "target": "The class recorded as predicted in test_predictions.csv, explained via its pre-softmax logit.",
+  "interpretation_limit": "Coarse 8x8 class-specific evidence, not precise object localization or a causal proof; per-image normalization prevents cross-image magnitude comparison.",
+  "post_hoc_only": true,
+  "changes_model_selection": false,
+  "samples": [
+    {
+      "index": 11,
+      "correct": true,
+      "selection_role": "correct_high_confidence",
+      "true": "truck",
+      "pred": "truck",
+      "true_class": "truck",
+      "predicted_class": "truck",
+      "true_label": 9,
+      "predicted_label": 9,
+      "confidence": 1.0,
+      "target_class": "truck",
+      "target_class_index": 9,
+      "layer": "blocks.2.features.5 (last block final ReLU, before SE/max-pooling)",
+      "cam_8x8": [
+        [
+          0.02058885246515274,
+          0.03210047632455826,
+          0.03454061970114708,
+          0.037058666348457336,
+          0.057087287306785583,
+          0.02851041965186596,
+          0.03417803719639778,
+          0.0
+        ],
+        [
+          0.03166024759411812,
+          0.059240393340587616,
+          0.09419872611761093,
+          0.1949004828929901,
+          0.251669704914093,
+          0.26454347372055054,
+          0.15665052831172943,
+          0.02812265418469906
+        ],
+        [
+          0.017055761069059372,
+          0.06469497829675674,
+          0.15411998331546783,
+          0.2809217572212219,
+          0.3475334942340851,
+          0.3867080807685852,
+          0.3267786502838135,
+          0.11478792876005173
+        ],
+        [
+          0.09270276129245758,
+          0.27559617161750793,
+          0.3864615559577942,
+          0.47685548663139343,
+          0.5971570611000061,
+          0.6476296782493591,
+          0.5652389526367188,
+          0.21064336597919464
+        ],
+        [
+          0.277703195810318,
+          0.5833423137664795,
+          0.7394613027572632,
+          0.8006258010864258,
+          0.8986037969589233,
+          0.8337502479553223,
+          0.7327479124069214,
+          0.2525881826877594
+        ],
+        [
+          0.4400012195110321,
+          0.8568952679634094,
+          0.9950001239776611,
+          1.0,
+          0.9664212465286255,
+          0.7843805551528931,
+          0.6127497553825378,
+          0.19236014783382416
+        ],
+        [
+          0.27641212940216064,
+          0.5839309096336365,
+          0.6780216097831726,
+          0.6441330909729004,
+          0.6287303566932678,
+          0.43703287839889526,
+          0.3025863766670227,
+          0.09347467869520187
+        ],
+        [
+          0.0720149502158165,
+          0.1920471489429474,
+          0.1866237074136734,
+          0.18311545252799988,
+          0.16777865588665009,
+          0.06331458687782288,
+          0.04193016141653061,
+          0.0026012498419731855
+        ]
+      ],
+      "cam_grid_size": [
+        8,
+        8
+      ],
+      "activation_shape": [
+        1,
+        128,
+        8,
+        8
+      ],
+      "gradient_abs_sum": 22.285400390625,
+      "cam_peak_before_normalization": 0.7065905332565308,
+      "cam_all_zero": false,
+      "cam_numerically_negligible": false,
+      "recomputed_predicted_label": 9,
+      "recomputed_target_probability": 1.0,
+      "target_logit": 24.220306396484375,
+      "prediction_agreement_with_archived": true,
+      "target_probability_difference_fp32_minus_archived": 0.0
+    },
+    {
+      "index": 1964,
+      "correct": true,
+      "selection_role": "correct_median_confidence",
+      "group_median_confidence": 0.9984239339828491,
+      "true": "cat",
+      "pred": "cat",
+      "true_class": "cat",
+      "predicted_class": "cat",
+      "true_label": 3,
+      "predicted_label": 3,
+      "confidence": 0.9984239339828491,
+      "target_class": "cat",
+      "target_class_index": 3,
+      "layer": "blocks.2.features.5 (last block final ReLU, before SE/max-pooling)",
+      "cam_8x8": [
+        [
+          0.0,
+          0.012190524488687515,
+          0.04648258537054062,
+          0.07631555199623108,
+          0.08459994941949844,
+          0.06983897089958191,
+          0.03349835053086281,
+          0.015493632294237614
+        ],
+        [
+          0.003184698987752199,
+          0.05294487997889519,
+          0.09859374165534973,
+          0.3006960451602936,
+          0.4227510690689087,
+          0.4103177785873413,
+          0.16329918801784515,
+          0.038629211485385895
+        ],
+        [
+          0.022637154906988144,
+          0.07232744246721268,
+          0.13061420619487762,
+          0.49447697401046753,
+          0.8809554576873779,
+          0.825108528137207,
+          0.36997202038764954,
+          0.048885658383369446
+        ],
+        [
+          0.03912462666630745,
+          0.056440338492393494,
+          0.027025029063224792,
+          0.45040997862815857,
+          0.9694724082946777,
+          1.0,
+          0.4838982820510864,
+          0.0847400352358818
+        ],
+        [
+          0.031961437314748764,
+          0.05657060071825981,
+          0.03123888559639454,
+          0.4440804123878479,
+          0.9277762770652771,
+          0.9143317937850952,
+          0.39917200803756714,
+          0.09053017199039459
+        ],
+        [
+          0.00865320023149252,
+          0.03300369903445244,
+          0.0218819547444582,
+          0.20775993168354034,
+          0.403558611869812,
+          0.4217638075351715,
+          0.21039177477359772,
+          0.08303717523813248
+        ],
+        [
+          0.0,
+          0.03207617253065109,
+          0.12877947092056274,
+          0.23170845210552216,
+          0.2334057241678238,
+          0.23314224183559418,
+          0.14700816571712494,
+          0.06257448345422745
+        ],
+        [
+          0.0,
+          0.005246689077466726,
+          0.07290486991405487,
+          0.10155019909143448,
+          0.08837168663740158,
+          0.07489550113677979,
+          0.06951431185007095,
+          0.027362840250134468
+        ]
+      ],
+      "cam_grid_size": [
+        8,
+        8
+      ],
+      "activation_shape": [
+        1,
+        128,
+        8,
+        8
+      ],
+      "gradient_abs_sum": 16.526386260986328,
+      "cam_peak_before_normalization": 0.3463711440563202,
+      "cam_all_zero": false,
+      "cam_numerically_negligible": false,
+      "recomputed_predicted_label": 3,
+      "recomputed_target_probability": 0.9984185695648193,
+      "target_logit": 8.33167839050293,
+      "prediction_agreement_with_archived": true,
+      "target_probability_difference_fp32_minus_archived": -5.364418029785156e-06
+    },
+    {
+      "index": 2405,
+      "correct": false,
+      "selection_role": "error_high_confidence",
+      "true": "cat",
+      "pred": "frog",
+      "true_class": "cat",
+      "predicted_class": "frog",
+      "true_label": 3,
+      "predicted_label": 6,
+      "confidence": 0.9999998807907104,
+      "target_class": "frog",
+      "target_class_index": 6,
+      "layer": "blocks.2.features.5 (last block final ReLU, before SE/max-pooling)",
+      "cam_8x8": [
+        [
+          0.0,
+          0.026161963120102882,
+          0.016796056181192398,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.2874467372894287,
+          0.4908296763896942,
+          0.5329960584640503,
+          0.29729148745536804,
+          0.06292226165533066,
+          0.03677167743444443,
+          0.004191890824586153
+        ],
+        [
+          0.0,
+          0.30499082803726196,
+          0.6391076445579529,
+          0.8730908632278442,
+          0.6818519830703735,
+          0.24943295121192932,
+          0.12653270363807678,
+          0.060362983494997025
+        ],
+        [
+          0.045396219938993454,
+          0.39034417271614075,
+          0.6964568495750427,
+          0.9762612581253052,
+          1.0,
+          0.5556311011314392,
+          0.36264878511428833,
+          0.1587175577878952
+        ],
+        [
+          0.10169431567192078,
+          0.21146155893802643,
+          0.3318275213241577,
+          0.4506615102291107,
+          0.611952543258667,
+          0.4419768750667572,
+          0.37365177273750305,
+          0.19667364656925201
+        ],
+        [
+          0.06845463067293167,
+          0.19747677445411682,
+          0.23777854442596436,
+          0.29797443747520447,
+          0.3148167133331299,
+          0.2394576221704483,
+          0.16387999057769775,
+          0.037881430238485336
+        ],
+        [
+          0.04158579185605049,
+          0.14032070338726044,
+          0.1911805421113968,
+          0.23073330521583557,
+          0.21018260717391968,
+          0.15369921922683716,
+          0.1281624138355255,
+          0.028855277225375175
+        ],
+        [
+          0.013493170030415058,
+          0.019380316138267517,
+          0.05183173343539238,
+          0.08166056126356125,
+          0.06310755759477615,
+          0.04756457358598709,
+          0.0025052279233932495,
+          0.0
+        ]
+      ],
+      "cam_grid_size": [
+        8,
+        8
+      ],
+      "activation_shape": [
+        1,
+        128,
+        8,
+        8
+      ],
+      "gradient_abs_sum": 23.152786254882812,
+      "cam_peak_before_normalization": 0.5519224405288696,
+      "cam_all_zero": false,
+      "cam_numerically_negligible": false,
+      "recomputed_predicted_label": 6,
+      "recomputed_target_probability": 0.9999998807907104,
+      "target_logit": 12.938632011413574,
+      "prediction_agreement_with_archived": true,
+      "target_probability_difference_fp32_minus_archived": 0.0
+    },
+    {
+      "index": 3306,
+      "correct": false,
+      "selection_role": "error_median_confidence",
+      "group_median_confidence": 0.7235919237136841,
+      "true": "dog",
+      "pred": "cat",
+      "true_class": "dog",
+      "predicted_class": "cat",
+      "true_label": 5,
+      "predicted_label": 3,
+      "confidence": 0.7235919237136841,
+      "target_class": "cat",
+      "target_class_index": 3,
+      "layer": "blocks.2.features.5 (last block final ReLU, before SE/max-pooling)",
+      "cam_8x8": [
+        [
+          0.0,
+          0.0,
+          0.04436739906668663,
+          0.0,
+          0.0,
+          0.027378536760807037,
+          0.06374365091323853,
+          0.0471075065433979
+        ],
+        [
+          0.0,
+          0.0,
+          0.020529884845018387,
+          0.0982113778591156,
+          0.0,
+          0.16181105375289917,
+          0.18187278509140015,
+          0.12819229066371918
+        ],
+        [
+          0.0,
+          0.2988198697566986,
+          0.4569159746170044,
+          0.5291115045547485,
+          0.27900320291519165,
+          0.14141133427619934,
+          0.13907872140407562,
+          0.09940614551305771
+        ],
+        [
+          0.0,
+          0.20887534320354462,
+          0.7137637734413147,
+          1.0,
+          0.7045902609825134,
+          0.35103586316108704,
+          0.2788214385509491,
+          0.2366156280040741
+        ],
+        [
+          0.031349893659353256,
+          0.09832578897476196,
+          0.4285695254802704,
+          0.49714571237564087,
+          0.9092105627059937,
+          0.5602313876152039,
+          0.2353217601776123,
+          0.2193002849817276
+        ],
+        [
+          0.04383976012468338,
+          0.13275420665740967,
+          0.11736706644296646,
+          0.1022973284125328,
+          0.20065593719482422,
+          0.1689775139093399,
+          0.16142389178276062,
+          0.2220471203327179
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.10668139904737473,
+          0.0,
+          0.020579351112246513,
+          0.12749284505844116,
+          0.18368643522262573
+        ],
+        [
+          0.004868455231189728,
+          0.0,
+          0.007841956801712513,
+          0.05349140241742134,
+          0.0,
+          0.0,
+          0.013794400729238987,
+          0.07742176949977875
+        ]
+      ],
+      "cam_grid_size": [
+        8,
+        8
+      ],
+      "activation_shape": [
+        1,
+        128,
+        8,
+        8
+      ],
+      "gradient_abs_sum": 16.526386260986328,
+      "cam_peak_before_normalization": 0.10460768640041351,
+      "cam_all_zero": false,
+      "cam_numerically_negligible": false,
+      "recomputed_predicted_label": 3,
+      "recomputed_target_probability": 0.7235107421875,
+      "target_logit": 1.645819902420044,
+      "prediction_agreement_with_archived": true,
+      "target_probability_difference_fp32_minus_archived": -8.118152618408203e-05
+    }
+  ],
+  "figure": "figures/gradcam_examples.png"
+}

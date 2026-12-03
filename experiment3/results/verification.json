@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "checks": [
+    "training source SHA-256",
+    "disjoint stratified split",
+    "all 320 epoch records finite",
+    "best checkpoints and validation-only selection",
+    "10000 official test labels and normalized probabilities",
+    "independent confusion/accuracy/macro-F1/per-class recomputation"
+  ],
+  "selected_run": "C_cosine",
+  "test_accuracy": 0.8801,
+  "macro_f1": 0.8799506203967485,
+  "test_correct": 8801,
+  "test_examples": 10000
+}

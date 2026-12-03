@@ -1,0 +1,8 @@
+.venv/
+!data/
+data/*
+!data/provenance.json
+downloads/
+__pycache__/
+results/runs/*/last.pt
+*.tmp

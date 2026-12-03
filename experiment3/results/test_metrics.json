@@ -1,0 +1,8 @@
+{
+  "loss": 0.393730712890625,
+  "accuracy": 0.8801,
+  "selected_run": "C_cosine",
+  "examples": 10000,
+  "evaluated_at_utc": "2026-12-01T05:55:23.297954+00:00",
+  "checkpoint_epoch": 58
+}

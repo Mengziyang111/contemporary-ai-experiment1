@@ -1,0 +1,43 @@
+{
+  "pdf": "CIFAR10_实验报告_孟子阳_10245501476.pdf",
+  "html": "CIFAR10_实验报告_孟子阳_10245501476.html",
+  "selected_run": "C_cosine",
+  "source_results": "C:\\Users\\32936\\OneDrive\\Desktop\\当代人工智能\\experiment3\\results",
+  "report_date": "2026-12-01",
+  "repository_url": "https://github.com/Mengziyang111/contemporary-ai-experiment1",
+  "test_accuracy": 0.8801,
+  "macro_f1": 0.8799506203967485,
+  "pdf_checks": {
+    "pages": 5,
+    "font": "C:\\WINDOWS\\Fonts\\msyh.ttc",
+    "layout": [
+      {
+        "page": 1,
+        "title": "CIFAR-10 图像分类实验报告",
+        "shrink_factor": 1.0
+      },
+      {
+        "page": 2,
+        "title": "实验设置与验证对照",
+        "shrink_factor": 1.0
+      },
+      {
+        "page": 3,
+        "title": "学习曲线与训练诊断",
+        "shrink_factor": 1.0
+      },
+      {
+        "page": 4,
+        "title": "最终测试：总体、逐类与混淆矩阵",
+        "shrink_factor": 1.0
+      },
+      {
+        "page": 5,
+        "title": "误分类、解释、局限与复现",
+        "shrink_factor": 1.0051094899576247
+      }
+    ]
+  },
+  "visual_qa": "已渲染并逐页检查最终5页；无裁切、重叠与缺字，首页仓库链接已验证，详见visual_qa.json。",
+  "pdf_sha256": "298961d51f62993c81ed092e54cc81b48bd492d158d1deb4bae3eb8175a92e07"
+}

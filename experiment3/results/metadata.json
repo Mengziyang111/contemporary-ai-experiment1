@@ -1,0 +1,128 @@
+{
+  "python": "3.13.9 (tags/v3.13.9:8183fa5, Oct 14 2025, 14:09:13) [MSC v.1944 64 bit (AMD64)]",
+  "torch": "2.7.1+cu126",
+  "numpy": "2.5.0",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "cuda_runtime": "12.6",
+  "cudnn": 90701,
+  "seed": 42,
+  "dataset": {
+    "name": "CIFAR-10 Python version",
+    "url": "https://cave.cs.toronto.edu/kriz/cifar-10-python.tar.gz",
+    "reference": "Alex Krizhevsky, Learning Multiple Layers of Features from Tiny Images, 2009",
+    "archive_bytes": 170498071,
+    "archive_hashes": {
+      "md5": "c58f30108f718f92721af3b95e74349a",
+      "sha256": "6d958be074577803d12ecdefd02955f39262c83c16fe9348329d7fe0b5c001ce"
+    },
+    "official_md5_verified": true,
+    "cache_sha256": "8d3631c09c1edac9fbb6e24275200308d97b15092f808635f356252ae4d06953",
+    "train_shape": [
+      50000,
+      3,
+      32,
+      32
+    ],
+    "test_shape": [
+      10000,
+      3,
+      32,
+      32
+    ],
+    "train_class_counts": [
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000
+    ],
+    "test_class_counts": [
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000
+    ],
+    "class_names": [
+      "airplane",
+      "automobile",
+      "bird",
+      "cat",
+      "deer",
+      "dog",
+      "frog",
+      "horse",
+      "ship",
+      "truck"
+    ]
+  },
+  "normalization": {
+    "mean": [
+      0.4918399328533497,
+      0.4825411911934915,
+      0.44681958341843686
+    ],
+    "std": [
+      0.24705073072319012,
+      0.24354212224302474,
+      0.26169221308322804
+    ],
+    "computed_on": "45000 training subset only"
+  },
+  "split": {
+    "train": 45000,
+    "validation": 5000,
+    "test": 10000,
+    "train_per_class": 4500,
+    "validation_per_class": 500,
+    "test_per_class": 1000,
+    "seed": 42,
+    "disjoint": true
+  },
+  "class_names": [
+    "airplane",
+    "automobile",
+    "bird",
+    "cat",
+    "deer",
+    "dog",
+    "frog",
+    "horse",
+    "ship",
+    "truck"
+  ],
+  "repeated_seeds": [
+    42
+  ],
+  "source_sha256": {
+    "data.py": "aeaebe0e856ba414aa2e0e013c120739b54b227566949c15f36bbf9264457c5f",
+    "models.py": "8442bb7ae9b7761011037fce31bd8d36891ceda4b448a5952105df662d6c1cfd",
+    "train.py": "eb4b71d1614a3166ad3713ffffc16722b0217ccc9e3ebb6b2a7122587b612068"
+  },
+  "cudnn_deterministic": true,
+  "cudnn_benchmark": false,
+  "performance_note": "uint8 tensor cache on device, native torch per-image augmentation, AMP on CUDA; same for all runs",
+  "train_metric_note": "online minibatch metrics; includes training-mode augmentation/dropout and parameter changes",
+  "initial_protocol": {
+    "epochs": 80,
+    "batch_size": 256,
+    "runs": [
+      "A_baseline",
+      "B_augmentation",
+      "C_cosine",
+      "D_se_attention"
+    ]
+  }
+}

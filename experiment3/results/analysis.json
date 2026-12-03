@@ -1,0 +1,1028 @@
+{
+  "test_accuracy": 0.8801,
+  "macro_precision": 0.8804115621447692,
+  "macro_recall": 0.8801,
+  "macro_f1": 0.8799506203967485,
+  "weighted_f1": 0.8799506203967487,
+  "total": 10000,
+  "correct": 8801,
+  "incorrect": 1199,
+  "class_names": [
+    "airplane",
+    "automobile",
+    "bird",
+    "cat",
+    "deer",
+    "dog",
+    "frog",
+    "horse",
+    "ship",
+    "truck"
+  ],
+  "per_class": [
+    {
+      "class_index": 0,
+      "class_name": "airplane",
+      "support": 1000,
+      "predicted_support": 1029,
+      "correct": 893,
+      "accuracy": 0.893,
+      "precision": 0.8678328474246841,
+      "recall": 0.893,
+      "f1": 0.8802365697387876
+    },
+    {
+      "class_index": 1,
+      "class_name": "automobile",
+      "support": 1000,
+      "predicted_support": 958,
+      "correct": 923,
+      "accuracy": 0.923,
+      "precision": 0.9634655532359081,
+      "recall": 0.923,
+      "f1": 0.9427987742594486
+    },
+    {
+      "class_index": 2,
+      "class_name": "bird",
+      "support": 1000,
+      "predicted_support": 992,
+      "correct": 820,
+      "accuracy": 0.82,
+      "precision": 0.8266129032258065,
+      "recall": 0.82,
+      "f1": 0.8232931726907632
+    },
+    {
+      "class_index": 3,
+      "class_name": "cat",
+      "support": 1000,
+      "predicted_support": 1025,
+      "correct": 788,
+      "accuracy": 0.788,
+      "precision": 0.7687804878048781,
+      "recall": 0.788,
+      "f1": 0.7782716049382716
+    },
+    {
+      "class_index": 4,
+      "class_name": "deer",
+      "support": 1000,
+      "predicted_support": 977,
+      "correct": 865,
+      "accuracy": 0.865,
+      "precision": 0.8853633572159673,
+      "recall": 0.865,
+      "f1": 0.8750632271117855
+    },
+    {
+      "class_index": 5,
+      "class_name": "dog",
+      "support": 1000,
+      "predicted_support": 937,
+      "correct": 800,
+      "accuracy": 0.8,
+      "precision": 0.8537886872998933,
+      "recall": 0.8,
+      "f1": 0.8260196179659267
+    },
+    {
+      "class_index": 6,
+      "class_name": "frog",
+      "support": 1000,
+      "predicted_support": 1023,
+      "correct": 929,
+      "accuracy": 0.929,
+      "precision": 0.9081133919843597,
+      "recall": 0.929,
+      "f1": 0.9184379634206624
+    },
+    {
+      "class_index": 7,
+      "class_name": "horse",
+      "support": 1000,
+      "predicted_support": 968,
+      "correct": 892,
+      "accuracy": 0.892,
+      "precision": 0.9214876033057852,
+      "recall": 0.892,
+      "f1": 0.9065040650406505
+    },
+    {
+      "class_index": 8,
+      "class_name": "ship",
+      "support": 1000,
+      "predicted_support": 1036,
+      "correct": 935,
+      "accuracy": 0.935,
+      "precision": 0.9025096525096525,
+      "recall": 0.935,
+      "f1": 0.918467583497053
+    },
+    {
+      "class_index": 9,
+      "class_name": "truck",
+      "support": 1000,
+      "predicted_support": 1055,
+      "correct": 956,
+      "accuracy": 0.956,
+      "precision": 0.9061611374407583,
+      "recall": 0.956,
+      "f1": 0.9304136253041362
+    }
+  ],
+  "per_class_accuracy_definition": "correct / true-class support (equal to recall)",
+  "zero_division_policy": "Precision, recall or F1 with zero denominator is defined as 0.",
+  "most_accurate_classes": [
+    "truck"
+  ],
+  "least_accurate_classes": [
+    "cat"
+  ],
+  "selected_run": "C_cosine",
+  "selected_name": "CNN + augmentation + cosine",
+  "selected_best_epoch": 58,
+  "selected_best_val_accuracy": 0.8862,
+  "selection": {
+    "selected_run": "C_cosine",
+    "selection_rule": "highest validation accuracy, then lower validation loss, then run_id",
+    "selected_epoch": 58,
+    "validation_accuracy": 0.8862,
+    "validation_loss": 0.3784614501953125,
+    "candidate_metrics": [
+      {
+        "run_id": "A_baseline",
+        "name": "Baseline CNN",
+        "best_epoch": 73,
+        "best_val_accuracy": 0.8134,
+        "best_val_loss": 1.152825,
+        "parameters": 288746,
+        "training_seconds": 503.16148240002804,
+        "config": {
+          "name": "Baseline CNN",
+          "augmentation": false,
+          "scheduler": "constant",
+          "attention": false,
+          "epochs": 80,
+          "batch_size": 256,
+          "seed": 42,
+          "optimizer": "AdamW",
+          "learning_rate": 0.001,
+          "weight_decay": 0.0005,
+          "min_lr": 1e-05,
+          "dropout": 0.2,
+          "channels": [
+            32,
+            64,
+            128
+          ],
+          "se_reduction": 8,
+          "amp": true,
+          "initialization": "Kaiming normal conv; BN scale 1; linear normal std .01",
+          "augmentation_details": "none"
+        },
+        "train_examples": 45000,
+        "validation_examples": 5000,
+        "train_metric_note": "online mini-batch, with training augmentation and dropout; not an eval-mode full-train metric"
+      },
+      {
+        "run_id": "B_augmentation",
+        "name": "CNN + augmentation",
+        "best_epoch": 67,
+        "best_val_accuracy": 0.8816,
+        "best_val_loss": 0.393859619140625,
+        "parameters": 288746,
+        "training_seconds": 497.27087630005553,
+        "config": {
+          "name": "CNN + augmentation",
+          "augmentation": true,
+          "scheduler": "constant",
+          "attention": false,
+          "epochs": 80,
+          "batch_size": 256,
+          "seed": 42,
+          "optimizer": "AdamW",
+          "learning_rate": 0.001,
+          "weight_decay": 0.0005,
+          "min_lr": 1e-05,
+          "dropout": 0.2,
+          "channels": [
+            32,
+            64,
+            128
+          ],
+          "se_reduction": 8,
+          "amp": true,
+          "initialization": "Kaiming normal conv; BN scale 1; linear normal std .01",
+          "augmentation_details": "reflect padding 4, independent 32x32 crop, horizontal flip p=.5"
+        },
+        "train_examples": 45000,
+        "validation_examples": 5000,
+        "train_metric_note": "online mini-batch, with training augmentation and dropout; not an eval-mode full-train metric"
+      },
+      {
+        "run_id": "C_cosine",
+        "name": "CNN + augmentation + cosine",
+        "best_epoch": 58,
+        "best_val_accuracy": 0.8862,
+        "best_val_loss": 0.3784614501953125,
+        "parameters": 288746,
+        "training_seconds": 502.2789109000005,
+        "config": {
+          "name": "CNN + augmentation + cosine",
+          "augmentation": true,
+          "scheduler": "cosine",
+          "attention": false,
+          "epochs": 80,
+          "batch_size": 256,
+          "seed": 42,
+          "optimizer": "AdamW",
+          "learning_rate": 0.001,
+          "weight_decay": 0.0005,
+          "min_lr": 1e-05,
+          "dropout": 0.2,
+          "channels": [
+            32,
+            64,
+            128
+          ],
+          "se_reduction": 8,
+          "amp": true,
+          "initialization": "Kaiming normal conv; BN scale 1; linear normal std .01",
+          "augmentation_details": "reflect padding 4, independent 32x32 crop, horizontal flip p=.5"
+        },
+        "train_examples": 45000,
+        "validation_examples": 5000,
+        "train_metric_note": "online mini-batch, with training augmentation and dropout; not an eval-mode full-train metric"
+      },
+      {
+        "run_id": "D_se_attention",
+        "name": "CNN + augmentation + cosine + SE",
+        "best_epoch": 73,
+        "best_val_accuracy": 0.8836,
+        "best_val_loss": 0.387808544921875,
+        "parameters": 294374,
+        "training_seconds": 534.2668708998244,
+        "config": {
+          "name": "CNN + augmentation + cosine + SE",
+          "augmentation": true,
+          "scheduler": "cosine",
+          "attention": true,
+          "epochs": 80,
+          "batch_size": 256,
+          "seed": 42,
+          "optimizer": "AdamW",
+          "learning_rate": 0.001,
+          "weight_decay": 0.0005,
+          "min_lr": 1e-05,
+          "dropout": 0.2,
+          "channels": [
+            32,
+            64,
+            128
+          ],
+          "se_reduction": 8,
+          "amp": true,
+          "initialization": "Kaiming normal conv; BN scale 1; linear normal std .01",
+          "augmentation_details": "reflect padding 4, independent 32x32 crop, horizontal flip p=.5"
+        },
+        "train_examples": 45000,
+        "validation_examples": 5000,
+        "train_metric_note": "online mini-batch, with training augmentation and dropout; not an eval-mode full-train metric"
+      }
+    ],
+    "frozen_at_utc": "2026-12-01T05:55:08.378266+00:00",
+    "test_used_for_selection": false,
+    "retrain_on_train_and_val": false
+  },
+  "selection_basis": "Highest validation accuracy, then lower validation loss; test predictions are evaluated only after selection.",
+  "selection_sha256": "d7c55aa0ecd96254f90787ca3d3aab96e744af387ed8b7c6014e7f5737166c61",
+  "test_predictions_sha256": "4545c8598d1900628a91a26870d2c9b6449a4d43e67120afcdf709aec7ed3101",
+  "dataset": {
+    "path": "C:\\Users\\32936\\OneDrive\\Desktop\\当代人工智能\\experiment3\\data\\cifar10.npz",
+    "sha256": "8d3631c09c1edac9fbb6e24275200308d97b15092f808635f356252ae4d06953",
+    "train_count": 50000,
+    "test_count": 10000,
+    "train_class_counts": [
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000
+    ],
+    "test_class_counts": [
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000
+    ],
+    "image_shape": [
+      3,
+      32,
+      32
+    ],
+    "image_dtype": "uint8",
+    "canonical_cifar10_counts": true,
+    "canonical_balanced_classes": true,
+    "provenance": {
+      "name": "CIFAR-10 Python version",
+      "url": "https://cave.cs.toronto.edu/kriz/cifar-10-python.tar.gz",
+      "reference": "Alex Krizhevsky, Learning Multiple Layers of Features from Tiny Images, 2009",
+      "archive_bytes": 170498071,
+      "archive_hashes": {
+        "md5": "c58f30108f718f92721af3b95e74349a",
+        "sha256": "6d958be074577803d12ecdefd02955f39262c83c16fe9348329d7fe0b5c001ce"
+      },
+      "official_md5_verified": true,
+      "cache_sha256": "8d3631c09c1edac9fbb6e24275200308d97b15092f808635f356252ae4d06953",
+      "train_shape": [
+        50000,
+        3,
+        32,
+        32
+      ],
+      "test_shape": [
+        10000,
+        3,
+        32,
+        32
+      ],
+      "train_class_counts": [
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000
+      ],
+      "test_class_counts": [
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000
+      ],
+      "class_names": [
+        "airplane",
+        "automobile",
+        "bird",
+        "cat",
+        "deer",
+        "dog",
+        "frog",
+        "horse",
+        "ship",
+        "truck"
+      ]
+    },
+    "verification": "Array shapes, dtypes, counts and label ranges checked; provenance recorded as supplied."
+  },
+  "experiment_metadata": {
+    "python": "3.13.9 (tags/v3.13.9:8183fa5, Oct 14 2025, 14:09:13) [MSC v.1944 64 bit (AMD64)]",
+    "torch": "2.7.1+cu126",
+    "numpy": "2.5.0",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "cuda_runtime": "12.6",
+    "cudnn": 90701,
+    "seed": 42,
+    "dataset": {
+      "name": "CIFAR-10 Python version",
+      "url": "https://cave.cs.toronto.edu/kriz/cifar-10-python.tar.gz",
+      "reference": "Alex Krizhevsky, Learning Multiple Layers of Features from Tiny Images, 2009",
+      "archive_bytes": 170498071,
+      "archive_hashes": {
+        "md5": "c58f30108f718f92721af3b95e74349a",
+        "sha256": "6d958be074577803d12ecdefd02955f39262c83c16fe9348329d7fe0b5c001ce"
+      },
+      "official_md5_verified": true,
+      "cache_sha256": "8d3631c09c1edac9fbb6e24275200308d97b15092f808635f356252ae4d06953",
+      "train_shape": [
+        50000,
+        3,
+        32,
+        32
+      ],
+      "test_shape": [
+        10000,
+        3,
+        32,
+        32
+      ],
+      "train_class_counts": [
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000
+      ],
+      "test_class_counts": [
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000
+      ],
+      "class_names": [
+        "airplane",
+        "automobile",
+        "bird",
+        "cat",
+        "deer",
+        "dog",
+        "frog",
+        "horse",
+        "ship",
+        "truck"
+      ]
+    },
+    "normalization": {
+      "mean": [
+        0.4918399328533497,
+        0.4825411911934915,
+        0.44681958341843686
+      ],
+      "std": [
+        0.24705073072319012,
+        0.24354212224302474,
+        0.26169221308322804
+      ],
+      "computed_on": "45000 training subset only"
+    },
+    "split": {
+      "train": 45000,
+      "validation": 5000,
+      "test": 10000,
+      "train_per_class": 4500,
+      "validation_per_class": 500,
+      "test_per_class": 1000,
+      "seed": 42,
+      "disjoint": true
+    },
+    "class_names": [
+      "airplane",
+      "automobile",
+      "bird",
+      "cat",
+      "deer",
+      "dog",
+      "frog",
+      "horse",
+      "ship",
+      "truck"
+    ],
+    "repeated_seeds": [
+      42
+    ],
+    "source_sha256": {
+      "data.py": "aeaebe0e856ba414aa2e0e013c120739b54b227566949c15f36bbf9264457c5f",
+      "models.py": "8442bb7ae9b7761011037fce31bd8d36891ceda4b448a5952105df662d6c1cfd",
+      "train.py": "eb4b71d1614a3166ad3713ffffc16722b0217ccc9e3ebb6b2a7122587b612068"
+    },
+    "cudnn_deterministic": true,
+    "cudnn_benchmark": false,
+    "performance_note": "uint8 tensor cache on device, native torch per-image augmentation, AMP on CUDA; same for all runs",
+    "train_metric_note": "online minibatch metrics; includes training-mode augmentation/dropout and parameter changes",
+    "initial_protocol": {
+      "epochs": 80,
+      "batch_size": 256,
+      "runs": [
+        "A_baseline",
+        "B_augmentation",
+        "C_cosine",
+        "D_se_attention"
+      ]
+    }
+  },
+  "runs": [
+    {
+      "run_id": "A_baseline",
+      "name": "Baseline CNN",
+      "best_epoch": 73,
+      "best_val_accuracy": 0.8134,
+      "best_val_loss": 1.152825,
+      "parameters": 288746,
+      "training_seconds": 503.16148240002804,
+      "config": {
+        "name": "Baseline CNN",
+        "augmentation": false,
+        "scheduler": "constant",
+        "attention": false,
+        "epochs": 80,
+        "batch_size": 256,
+        "seed": 42,
+        "optimizer": "AdamW",
+        "learning_rate": 0.001,
+        "weight_decay": 0.0005,
+        "min_lr": 1e-05,
+        "dropout": 0.2,
+        "channels": [
+          32,
+          64,
+          128
+        ],
+        "se_reduction": 8,
+        "amp": true,
+        "initialization": "Kaiming normal conv; BN scale 1; linear normal std .01",
+        "augmentation_details": "none"
+      }
+    },
+    {
+      "run_id": "B_augmentation",
+      "name": "CNN + augmentation",
+      "best_epoch": 67,
+      "best_val_accuracy": 0.8816,
+      "best_val_loss": 0.393859619140625,
+      "parameters": 288746,
+      "training_seconds": 497.27087630005553,
+      "config": {
+        "name": "CNN + augmentation",
+        "augmentation": true,
+        "scheduler": "constant",
+        "attention": false,
+        "epochs": 80,
+        "batch_size": 256,
+        "seed": 42,
+        "optimizer": "AdamW",
+        "learning_rate": 0.001,
+        "weight_decay": 0.0005,
+        "min_lr": 1e-05,
+        "dropout": 0.2,
+        "channels": [
+          32,
+          64,
+          128
+        ],
+        "se_reduction": 8,
+        "amp": true,
+        "initialization": "Kaiming normal conv; BN scale 1; linear normal std .01",
+        "augmentation_details": "reflect padding 4, independent 32x32 crop, horizontal flip p=.5"
+      }
+    },
+    {
+      "run_id": "C_cosine",
+      "name": "CNN + augmentation + cosine",
+      "best_epoch": 58,
+      "best_val_accuracy": 0.8862,
+      "best_val_loss": 0.3784614501953125,
+      "parameters": 288746,
+      "training_seconds": 502.2789109000005,
+      "config": {
+        "name": "CNN + augmentation + cosine",
+        "augmentation": true,
+        "scheduler": "cosine",
+        "attention": false,
+        "epochs": 80,
+        "batch_size": 256,
+        "seed": 42,
+        "optimizer": "AdamW",
+        "learning_rate": 0.001,
+        "weight_decay": 0.0005,
+        "min_lr": 1e-05,
+        "dropout": 0.2,
+        "channels": [
+          32,
+          64,
+          128
+        ],
+        "se_reduction": 8,
+        "amp": true,
+        "initialization": "Kaiming normal conv; BN scale 1; linear normal std .01",
+        "augmentation_details": "reflect padding 4, independent 32x32 crop, horizontal flip p=.5"
+      }
+    },
+    {
+      "run_id": "D_se_attention",
+      "name": "CNN + augmentation + cosine + SE",
+      "best_epoch": 73,
+      "best_val_accuracy": 0.8836,
+      "best_val_loss": 0.387808544921875,
+      "parameters": 294374,
+      "training_seconds": 534.2668708998244,
+      "config": {
+        "name": "CNN + augmentation + cosine + SE",
+        "augmentation": true,
+        "scheduler": "cosine",
+        "attention": true,
+        "epochs": 80,
+        "batch_size": 256,
+        "seed": 42,
+        "optimizer": "AdamW",
+        "learning_rate": 0.001,
+        "weight_decay": 0.0005,
+        "min_lr": 1e-05,
+        "dropout": 0.2,
+        "channels": [
+          32,
+          64,
+          128
+        ],
+        "se_reduction": 8,
+        "amp": true,
+        "initialization": "Kaiming normal conv; BN scale 1; linear normal std .01",
+        "augmentation_details": "reflect padding 4, independent 32x32 crop, horizontal flip p=.5"
+      }
+    }
+  ],
+  "confusion_matrix": [
+    [
+      893,
+      8,
+      20,
+      4,
+      5,
+      1,
+      3,
+      5,
+      46,
+      15
+    ],
+    [
+      6,
+      923,
+      0,
+      1,
+      1,
+      0,
+      1,
+      3,
+      17,
+      48
+    ],
+    [
+      41,
+      0,
+      820,
+      33,
+      30,
+      22,
+      31,
+      8,
+      10,
+      5
+    ],
+    [
+      14,
+      2,
+      40,
+      788,
+      27,
+      70,
+      27,
+      17,
+      5,
+      10
+    ],
+    [
+      8,
+      0,
+      42,
+      31,
+      865,
+      11,
+      18,
+      20,
+      4,
+      1
+    ],
+    [
+      9,
+      2,
+      21,
+      118,
+      18,
+      800,
+      9,
+      21,
+      0,
+      2
+    ],
+    [
+      6,
+      2,
+      34,
+      14,
+      8,
+      3,
+      929,
+      1,
+      3,
+      0
+    ],
+    [
+      11,
+      0,
+      10,
+      29,
+      22,
+      29,
+      0,
+      892,
+      2,
+      5
+    ],
+    [
+      34,
+      5,
+      3,
+      3,
+      1,
+      1,
+      4,
+      1,
+      935,
+      13
+    ],
+    [
+      7,
+      16,
+      2,
+      4,
+      0,
+      0,
+      1,
+      0,
+      14,
+      956
+    ]
+  ],
+  "confusion_matrix_axes": {
+    "rows": "true class",
+    "columns": "predicted class"
+  },
+  "top_confusions": [
+    {
+      "true_class": "dog",
+      "predicted_class": "cat",
+      "true_label": 5,
+      "predicted_label": 3,
+      "count": 118,
+      "fraction_of_true_class": 0.118
+    },
+    {
+      "true_class": "cat",
+      "predicted_class": "dog",
+      "true_label": 3,
+      "predicted_label": 5,
+      "count": 70,
+      "fraction_of_true_class": 0.07
+    },
+    {
+      "true_class": "automobile",
+      "predicted_class": "truck",
+      "true_label": 1,
+      "predicted_label": 9,
+      "count": 48,
+      "fraction_of_true_class": 0.048
+    },
+    {
+      "true_class": "airplane",
+      "predicted_class": "ship",
+      "true_label": 0,
+      "predicted_label": 8,
+      "count": 46,
+      "fraction_of_true_class": 0.046
+    },
+    {
+      "true_class": "deer",
+      "predicted_class": "bird",
+      "true_label": 4,
+      "predicted_label": 2,
+      "count": 42,
+      "fraction_of_true_class": 0.042
+    },
+    {
+      "true_class": "bird",
+      "predicted_class": "airplane",
+      "true_label": 2,
+      "predicted_label": 0,
+      "count": 41,
+      "fraction_of_true_class": 0.041
+    },
+    {
+      "true_class": "cat",
+      "predicted_class": "bird",
+      "true_label": 3,
+      "predicted_label": 2,
+      "count": 40,
+      "fraction_of_true_class": 0.04
+    },
+    {
+      "true_class": "frog",
+      "predicted_class": "bird",
+      "true_label": 6,
+      "predicted_label": 2,
+      "count": 34,
+      "fraction_of_true_class": 0.034
+    },
+    {
+      "true_class": "ship",
+      "predicted_class": "airplane",
+      "true_label": 8,
+      "predicted_label": 0,
+      "count": 34,
+      "fraction_of_true_class": 0.034
+    },
+    {
+      "true_class": "bird",
+      "predicted_class": "cat",
+      "true_label": 2,
+      "predicted_label": 3,
+      "count": 33,
+      "fraction_of_true_class": 0.033
+    },
+    {
+      "true_class": "bird",
+      "predicted_class": "frog",
+      "true_label": 2,
+      "predicted_label": 6,
+      "count": 31,
+      "fraction_of_true_class": 0.031
+    },
+    {
+      "true_class": "deer",
+      "predicted_class": "cat",
+      "true_label": 4,
+      "predicted_label": 3,
+      "count": 31,
+      "fraction_of_true_class": 0.031
+    },
+    {
+      "true_class": "bird",
+      "predicted_class": "deer",
+      "true_label": 2,
+      "predicted_label": 4,
+      "count": 30,
+      "fraction_of_true_class": 0.03
+    },
+    {
+      "true_class": "horse",
+      "predicted_class": "cat",
+      "true_label": 7,
+      "predicted_label": 3,
+      "count": 29,
+      "fraction_of_true_class": 0.029
+    },
+    {
+      "true_class": "horse",
+      "predicted_class": "dog",
+      "true_label": 7,
+      "predicted_label": 5,
+      "count": 29,
+      "fraction_of_true_class": 0.029
+    }
+  ],
+  "error_examples": [
+    {
+      "index": 2405,
+      "true_class": "cat",
+      "predicted_class": "frog",
+      "true_label": 3,
+      "predicted_label": 6,
+      "confidence": 0.9999998807907104,
+      "true_class_probability": 5.8382475742746465e-08
+    },
+    {
+      "index": 4784,
+      "true_class": "airplane",
+      "predicted_class": "ship",
+      "true_label": 0,
+      "predicted_label": 8,
+      "confidence": 0.9999758005142212,
+      "true_class_probability": 2.4087603378575295e-05
+    },
+    {
+      "index": 683,
+      "true_class": "ship",
+      "predicted_class": "airplane",
+      "true_label": 8,
+      "predicted_label": 0,
+      "confidence": 0.9999663829803467,
+      "true_class_probability": 2.1444688172778115e-05
+    },
+    {
+      "index": 6522,
+      "true_class": "truck",
+      "predicted_class": "automobile",
+      "true_label": 9,
+      "predicted_label": 1,
+      "confidence": 0.9999589920043945,
+      "true_class_probability": 4.101373997400515e-05
+    },
+    {
+      "index": 9227,
+      "true_class": "automobile",
+      "predicted_class": "truck",
+      "true_label": 1,
+      "predicted_label": 9,
+      "confidence": 0.9998847246170044,
+      "true_class_probability": 0.00011501733388286084
+    },
+    {
+      "index": 1130,
+      "true_class": "horse",
+      "predicted_class": "truck",
+      "true_label": 7,
+      "predicted_label": 9,
+      "confidence": 0.9990733861923218,
+      "true_class_probability": 0.00014699003077112138
+    },
+    {
+      "index": 5642,
+      "true_class": "dog",
+      "predicted_class": "deer",
+      "true_label": 5,
+      "predicted_label": 4,
+      "confidence": 0.998664140701294,
+      "true_class_probability": 0.0003112023405265063
+    },
+    {
+      "index": 2530,
+      "true_class": "frog",
+      "predicted_class": "bird",
+      "true_label": 6,
+      "predicted_label": 2,
+      "confidence": 0.99863201379776,
+      "true_class_probability": 0.0006216054898686707
+    },
+    {
+      "index": 7000,
+      "true_class": "bird",
+      "predicted_class": "ship",
+      "true_label": 2,
+      "predicted_label": 8,
+      "confidence": 0.9974775910377502,
+      "true_class_probability": 0.0008653900003992021
+    },
+    {
+      "index": 9386,
+      "true_class": "deer",
+      "predicted_class": "bird",
+      "true_label": 4,
+      "predicted_label": 2,
+      "confidence": 0.9966281056404114,
+      "true_class_probability": 0.0010288082994520664
+    },
+    {
+      "index": 2634,
+      "true_class": "automobile",
+      "predicted_class": "truck",
+      "true_label": 1,
+      "predicted_label": 9,
+      "confidence": 0.9998337030410767,
+      "true_class_probability": 0.0001640239352127537
+    },
+    {
+      "index": 5548,
+      "true_class": "ship",
+      "predicted_class": "airplane",
+      "true_label": 8,
+      "predicted_label": 0,
+      "confidence": 0.9998156428337097,
+      "true_class_probability": 0.00013134483015164733
+    }
+  ],
+  "error_selection_strategy": "First take the highest-confidence error from each true class, then fill remaining slots with globally highest-confidence unused errors; ties use test index.",
+  "error_examples_requested": 12,
+  "error_examples_count": 12,
+  "figures": {
+    "loss_curves": "figures/loss_curves.png",
+    "accuracy_curves": "figures/accuracy_curves.png",
+    "validation_comparison": "figures/validation_comparison.png",
+    "confusion_matrix_counts": "figures/confusion_matrix_counts.png",
+    "confusion_matrix_normalized": "figures/confusion_matrix_normalized.png",
+    "per_class_metrics": "figures/per_class_metrics.png",
+    "misclassified_examples": "figures/misclassified_examples.png"
+  }
+}

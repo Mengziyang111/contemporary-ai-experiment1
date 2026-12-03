@@ -1,0 +1,8 @@
+# GPU训练环境；先按README从官方cu126索引安装PyTorch。
+torch==2.7.1+cu126
+numpy==2.5.0
+matplotlib==3.11.0
+pillow==12.3.0
+pypdf==6.10.2
+# 报告生成环境使用Python 3.12，下列版本用于报告排版。
+reportlab==4.4.9

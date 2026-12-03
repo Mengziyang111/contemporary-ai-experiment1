@@ -1,0 +1,5 @@
+# Preserve recorded source and result hashes on all platforms.
+* -text whitespace=cr-at-eol
+*.pt binary
+*.npz binary
+*.png binary

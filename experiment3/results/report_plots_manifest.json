@@ -1,0 +1,179 @@
+{
+  "selected_run": "C_cosine",
+  "analysis_sha256": "58beab140a09b87ecc91518ef50d6f80bbd65245fb328d1cca823a68f8b0b17b",
+  "selection_sha256": "d7c55aa0ecd96254f90787ca3d3aab96e744af387ed8b7c6014e7f5737166c61",
+  "test_predictions_sha256": "4545c8598d1900628a91a26870d2c9b6449a4d43e67120afcdf709aec7ed3101",
+  "generated": [
+    {
+      "file": "report_validation_comparison.png",
+      "size_inches": [
+        8.5,
+        2.6
+      ],
+      "dpi": 220
+    },
+    {
+      "file": "report_loss_curves.png",
+      "size_inches": [
+        8.5,
+        3.5
+      ],
+      "dpi": 220
+    },
+    {
+      "file": "report_accuracy_curves.png",
+      "size_inches": [
+        8.5,
+        3.5
+      ],
+      "dpi": 220
+    },
+    {
+      "file": "report_confusion_matrix.png",
+      "size_inches": [
+        6.6,
+        5.2
+      ],
+      "dpi": 220
+    },
+    {
+      "file": "report_error_examples.png",
+      "size_inches": [
+        8.5,
+        2.1
+      ],
+      "dpi": 220
+    },
+    {
+      "file": "report_gradcam_examples.png",
+      "size_inches": [
+        8.5,
+        2.1
+      ],
+      "dpi": 220
+    }
+  ],
+  "curves": {
+    "smoothing": false,
+    "run_labels": {
+      "A": "A_baseline",
+      "B": "B_augmentation",
+      "C": "C_cosine",
+      "D": "D_se_attention"
+    },
+    "validation_markers": "checkpoint with highest validation accuracy, then lowest validation loss"
+  },
+  "error_indices": [
+    2405,
+    4784,
+    683,
+    6522
+  ],
+  "error_selection": "analysis.error_examples[:4], unchanged archived order",
+  "gradcam_indices": [
+    11,
+    2405
+  ],
+  "gradcam_selection": "first archived correct sample and first archived error; no new model evaluation",
+  "gradcam_upsampling": "bilinear half-pixel coordinates, edge clamping, equivalent to align_corners=False",
+  "full_figures": "The full-size analysis and four-example Grad-CAM figures are preserved unchanged.",
+  "dataset": {
+    "path": "C:\\Users\\32936\\OneDrive\\Desktop\\当代人工智能\\experiment3\\data\\cifar10.npz",
+    "sha256": "8d3631c09c1edac9fbb6e24275200308d97b15092f808635f356252ae4d06953",
+    "train_count": 50000,
+    "test_count": 10000,
+    "train_class_counts": [
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000
+    ],
+    "test_class_counts": [
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000
+    ],
+    "image_shape": [
+      3,
+      32,
+      32
+    ],
+    "image_dtype": "uint8",
+    "canonical_cifar10_counts": true,
+    "canonical_balanced_classes": true,
+    "provenance": {
+      "name": "CIFAR-10 Python version",
+      "url": "https://cave.cs.toronto.edu/kriz/cifar-10-python.tar.gz",
+      "reference": "Alex Krizhevsky, Learning Multiple Layers of Features from Tiny Images, 2009",
+      "archive_bytes": 170498071,
+      "archive_hashes": {
+        "md5": "c58f30108f718f92721af3b95e74349a",
+        "sha256": "6d958be074577803d12ecdefd02955f39262c83c16fe9348329d7fe0b5c001ce"
+      },
+      "official_md5_verified": true,
+      "cache_sha256": "8d3631c09c1edac9fbb6e24275200308d97b15092f808635f356252ae4d06953",
+      "train_shape": [
+        50000,
+        3,
+        32,
+        32
+      ],
+      "test_shape": [
+        10000,
+        3,
+        32,
+        32
+      ],
+      "train_class_counts": [
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000,
+        5000
+      ],
+      "test_class_counts": [
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000
+      ],
+      "class_names": [
+        "airplane",
+        "automobile",
+        "bird",
+        "cat",
+        "deer",
+        "dog",
+        "frog",
+        "horse",
+        "ship",
+        "truck"
+      ]
+    },
+    "verification": "Array shapes, dtypes, counts and label ranges checked; provenance recorded as supplied."
+  }
+}
