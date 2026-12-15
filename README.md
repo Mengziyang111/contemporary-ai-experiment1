@@ -7,6 +7,7 @@
 | 实验一 | 新闻文本十分类，代码位于仓库根目录，说明见下文 |
 | 实验二 | [搜索算法 A* 与 Alpha-beta](experiment2/README.md)，代码、测试和五页报告位于 experiment2/ |
 | 实验三 | [CIFAR-10 图像分类](experiment3/README.md)，含四组CNN对照、完整结果和[五页报告](output/experiment3/CIFAR10_实验报告_孟子阳_10245501476.pdf)，测试准确率88.01% |
+| 实验四 | [Multi30k 德英翻译](experiment4/README.md)，GRU、注意力GRU与Transformer对照，附[五页报告](experiment4/report.pdf) |
 
 ## 实验一 新闻文本十分类
 

@@ -1,0 +1,299 @@
+
+\documentclass[UTF8,a4paper,12pt,fontset=fandol]{ctexart}
+
+% ==========================================
+% 1. 基础宏包
+% ==========================================
+\usepackage{fontspec}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{caption}
+
+% ==========================================
+% 2. 页面设置
+% ==========================================
+\geometry{
+    a4paper,
+    left=1.2cm,
+    right=1cm,
+    top=2.5cm,
+    bottom=2.4cm
+}
+
+% 正文中文：Fandol 宋体（跨平台）
+% 正文英文：Times 风格字体
+\setmainfont{TeX Gyre Termes}
+
+% 正文字号：小四（12pt）
+\AtBeginDocument{\zihao{-4}}
+
+% 1.5 倍行距
+\setstretch{1.2}
+
+% 段落设置
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+
+% ==========================================
+% 3. 标题格式
+% ==========================================
+\ctexset{
+    section = {
+        format = \heiti\zihao{4},
+        beforeskip = 1.5ex,
+        afterskip = 1ex
+    },
+    subsection = {
+        format = \heiti\zihao{-4},
+        beforeskip = 1ex,
+        afterskip = 0.5ex
+    },
+    subsubsection = {
+        format = \heiti\zihao{-4},
+        beforeskip = 0.8ex,
+        afterskip = 0.4ex
+    }
+}
+
+% ==========================================
+% 4. 图表设置
+% ==========================================
+\captionsetup{
+    font=small,
+    labelfont=bf,
+    labelsep=quad
+}
+
+% ==========================================
+% 5. 代码设置
+% ==========================================
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    frame=single,
+    breaklines=true,
+    tabsize=4,
+    showstringspaces=false,
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    stringstyle=\color{teal},
+    xleftmargin=1em
+}
+
+% ==========================================
+% 6. 页眉页脚
+% ==========================================
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{实验报告}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ==========================================
+% 7. 超链接
+% ==========================================
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=black,
+    urlcolor=blue
+}
+
+% ==========================================
+% 正文开始
+% ==========================================
+\begin{document}
+
+% ==========================================
+% 报告标题与基本信息
+% ==========================================
+\begin{center}
+    {\heiti\zihao{2} 实验报告标题}
+
+    \vspace{0.5cm}
+
+    \begin{tabular}{rlrl}
+        课程名称： & 当代人工智能 &
+        实验名称： & 实验一：模型训练与评估 \\
+        学生姓名： & 张三 &
+        学生学号： & 2026000000 \\
+    \end{tabular}
+\end{center}
+
+\vspace{0.3cm}
+
+% ==========================================
+\section{实验目的}
+% ==========================================
+
+本实验旨在理解相关算法的基本原理，并通过实际编程验证其有效性。
+
+具体目标包括：
+
+\begin{enumerate}
+    \item 理解算法的核心思想及数学原理。
+    \item 掌握模型训练和评估的基本流程。
+    \item 分析不同实验设置对模型性能的影响。
+\end{enumerate}
+
+% ==========================================
+\section{实验环境}
+% ==========================================
+
+本实验的软硬件环境如下：
+
+\begin{itemize}
+    \item 操作系统：Ubuntu 22.04
+    \item 编程语言：Python 3.11
+    \item 深度学习框架：PyTorch
+    \item GPU：NVIDIA A100
+\end{itemize}
+
+% ==========================================
+\section{实验原理}
+% ==========================================
+
+\subsection{问题定义}
+
+给定训练数据集：
+\begin{equation}
+    \mathcal{D} = \{(x_i,y_i)\}_{i=1}^{N},
+\end{equation}
+其中 $x_i$ 表示输入样本，
+$y_i$ 表示对应的标签。
+
+我们的目标是学习参数为 $\theta$ 的模型
+$f_{\theta}$，使其能够准确预测输出。
+
+\subsection{优化目标}
+
+模型通过最小化经验风险进行训练：
+
+\begin{equation}
+    \mathcal{L}(\theta)
+    =
+    \frac{1}{N}
+    \sum_{i=1}^{N}
+    \ell\left(f_{\theta}(x_i),y_i\right),
+\end{equation}
+
+其中 $\ell(\cdot,\cdot)$ 表示损失函数。
+
+% ==========================================
+\section{实验方法}
+% ==========================================
+
+\subsection{数据处理}
+
+首先对数据集进行预处理，包括数据清洗、
+格式转换以及训练集和测试集划分。
+
+\subsection{模型实现}
+
+以下展示一个简单的训练过程：
+
+\begin{lstlisting}[language=Python]
+import torch
+
+model = torch.nn.Linear(10, 2)
+optimizer = torch.optim.Adam(
+    model.parameters(),
+    lr=1e-3
+)
+
+for epoch in range(100):
+    optimizer.zero_grad()
+    output = model(x_train)
+    loss = criterion(output, y_train)
+    loss.backward()
+    optimizer.step()
+\end{lstlisting}
+
+% ==========================================
+\section{实验结果与分析}
+% ==========================================
+
+\subsection{定量结果}
+
+不同方法的实验结果如表~\ref{tab:results} 所示。
+
+\begin{table}[H]
+    \centering
+    \caption{不同方法的性能比较}
+    \label{tab:results}
+    \begin{tabular}{lcc}
+        \toprule
+        方法 & Accuracy (\%) & F1 (\%) \\
+        \midrule
+        Baseline & 82.3 & 80.5 \\
+        Method A & 85.1 & 83.2 \\
+        \textbf{Ours} & \textbf{87.6} & \textbf{85.9} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+从实验结果可以看出，所提出的方法
+在 Accuracy 和 F1 两项指标上均取得了提升。
+
+\subsection{可视化分析}
+
+图~\ref{fig:example} 展示了实验结果的示意图。
+
+\begin{figure}[H]
+    \centering
+    % 将下面的占位框替换为：
+    % \includegraphics[width=0.8\textwidth]{figures/result.pdf}
+    \fbox{
+        \parbox[c][4cm][c]{0.75\textwidth}{
+            \centering 实验结果图片占位
+        }
+    }
+    \caption{实验结果可视化}
+    \label{fig:example}
+\end{figure}
+
+% ==========================================
+\section{讨论}
+% ==========================================
+
+通过上述实验，我们观察到以下现象：
+
+\begin{enumerate}
+    \item 模型性能与训练设置存在一定关联。
+    \item 不同方法在性能和计算效率上存在差异。
+    \item 当前实验仍存在一定局限性。
+\end{enumerate}
+
+% ==========================================
+\section{实验总结}
+% ==========================================
+
+本实验完成了模型的实现、训练及性能评估，
+验证了相关方法的有效性。
+
+未来可以进一步研究不同超参数、
+训练策略及数据规模对模型性能的影响。
+
+% ==========================================
+% 参考文献
+% ==========================================
+\begin{thebibliography}{9}
+
+\bibitem{vaswani2017attention}
+Vaswani A, Shazeer N, Parmar N, et al.
+Attention Is All You Need.
+NeurIPS, 2017.
+
+\end{thebibliography}
+
+\end{document}
+

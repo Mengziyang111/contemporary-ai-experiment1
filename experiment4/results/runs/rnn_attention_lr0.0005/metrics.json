@@ -1,0 +1,33 @@
+{
+  "run_id": "rnn_attention_lr0.0005",
+  "model_type": "rnn_attention",
+  "config": {
+    "run_id": "rnn_attention_lr0.0005",
+    "model_type": "rnn_attention",
+    "lr": 0.0005,
+    "epochs": 20,
+    "batch_size": 128,
+    "eval_batch_size": 64,
+    "patience": 5,
+    "seed": 42,
+    "dropout": 0.2,
+    "label_smoothing": 0.1,
+    "weight_decay": 0.0001,
+    "clip_norm": 1.0,
+    "max_len": 80,
+    "scheduler": "cosine, eta_min=0.1*initial_lr",
+    "teacher_forcing": 1.0,
+    "vocab_size": 8000
+  },
+  "parameters": 3123200,
+  "best_epoch": 20,
+  "best_val_bleu4": 28.06036780582074,
+  "best_val_nll": 2.3645424695834993,
+  "epochs_completed": 20,
+  "early_stopped": false,
+  "training_seconds": 119.65370589998201,
+  "validation_seconds": 11.397051200037822,
+  "total_epoch_seconds": 131.05075710001984,
+  "timing_note": "GPU-synchronized epoch timing includes training and full validation; excludes checkpoint file writes",
+  "completed_at_utc": "2026-12-13T09:09:17.248943+00:00"
+}

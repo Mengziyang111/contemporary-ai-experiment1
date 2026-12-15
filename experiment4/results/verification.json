@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "checks": [
+    "training source hashes",
+    "official splits and train-only tokenizer",
+    "all epoch records",
+    "validation-only winners",
+    "1000 ordered predictions per model",
+    "independent BLEU and ROUGE recomputation",
+    "BERTScore average F1"
+  ]
+}

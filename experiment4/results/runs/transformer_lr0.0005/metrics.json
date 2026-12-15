@@ -1,0 +1,33 @@
+{
+  "run_id": "transformer_lr0.0005",
+  "model_type": "transformer",
+  "config": {
+    "run_id": "transformer_lr0.0005",
+    "model_type": "transformer",
+    "lr": 0.0005,
+    "epochs": 20,
+    "batch_size": 128,
+    "eval_batch_size": 64,
+    "patience": 5,
+    "seed": 42,
+    "dropout": 0.2,
+    "label_smoothing": 0.1,
+    "weight_decay": 0.0001,
+    "clip_norm": 1.0,
+    "max_len": 80,
+    "scheduler": "cosine, eta_min=0.1*initial_lr",
+    "teacher_forcing": 1.0,
+    "vocab_size": 8000
+  },
+  "parameters": 3227200,
+  "best_epoch": 20,
+  "best_val_bleu4": 36.06396210577624,
+  "best_val_nll": 1.872234555384156,
+  "epochs_completed": 20,
+  "early_stopped": false,
+  "training_seconds": 107.55795220009168,
+  "validation_seconds": 49.98501410003519,
+  "total_epoch_seconds": 157.54296630012686,
+  "timing_note": "GPU-synchronized epoch timing includes training and full validation; excludes checkpoint file writes",
+  "completed_at_utc": "2026-12-13T09:04:53.846264+00:00"
+}

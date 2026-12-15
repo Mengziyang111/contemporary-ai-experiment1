@@ -1,0 +1,9 @@
+.venv/
+data/
+cache/
+__pycache__/
+*.pt
+*.bin
+*.safetensors
+*.tmp
+*.log
