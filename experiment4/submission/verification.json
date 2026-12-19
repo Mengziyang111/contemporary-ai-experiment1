@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "zip_sha256": "6ac4e8d48f20d49be54feb93eb8b045d435c0ce57e32260e228cec42c624f9d2",
+  "files_verified": 88,
+  "real_first_epoch_from_weightless_package": true,
+  "checks": [
+    "ZIP CRC and manifest",
+    "no model/data payloads",
+    "model functional checks",
+    "12 reproduction regressions",
+    "fresh tokenizer recreation",
+    "independent packaged result verification"
+  ]
+}

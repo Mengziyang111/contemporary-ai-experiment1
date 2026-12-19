@@ -1,18 +1,25 @@
 """Package source, measured outputs and the report; exclude datasets and weights."""
-import hashlib,json,zipfile
+import argparse,hashlib,json,zipfile
 from pathlib import Path
 from pypdf import PdfReader
 ROOT=Path(__file__).resolve().parent
 def main():
-    out=ROOT.parent/'output'/'experiment4'; pdf=out/'report.pdf'
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output-dir',type=Path,default=ROOT.parent/'output'/'experiment4')
+    out=parser.parse_args().output_dir
+    pdf=out/'report.pdf'
     qa=json.loads((out/'visual_qa.json').read_text(encoding='utf-8'))
     assert qa['all_pages_inspected'] and qa['pdf_sha256']==hashlib.sha256(pdf.read_bytes()).hexdigest()
     pages=len(PdfReader(pdf).pages);assert pages<=8
     verification=json.loads((ROOT/'results'/'verification.json').read_text()); assert verification['passed']
+    for name,digest in verification['verified_artifacts'].items():
+        assert hashlib.sha256((ROOT/'results'/name).read_bytes()).hexdigest()==digest, 'Results changed; verify again: '+name
     prefix='10245501476_孟子阳_Seq2Seq'; dest=ROOT.parent/'output'/'submission'/(prefix+'.zip')
-    entries={p:p.name for p in ROOT.iterdir() if p.is_file() and (p.suffix in ['.py','.txt','.md','.tex','.fontspec'] or p.name in ['.gitignore','.gitattributes'])}
+    dest.parent.mkdir(exist_ok=True,parents=True)
+    entries={p:p.name for p in ROOT.iterdir() if p.name!='report.tex' and p.is_file() and (p.suffix in ['.py','.txt','.md','.tex','.fontspec'] or p.name in ['.gitignore','.gitattributes'])}
+    entries[ROOT/'report_analysis.json']='report_analysis.json'
     for p in (ROOT/'results').rglob('*'):
-        if p.is_file() and p.suffix in ['.json','.csv'] and p.name!='validation_predictions.json': entries[p]=p.relative_to(ROOT).as_posix()
+        if p.is_file() and p.suffix in ['.json','.csv'] and p.name!='validation_predictions.json' and 'record_archive' not in p.parts: entries[p]=p.relative_to(ROOT).as_posix()
     entries[pdf]='report.pdf';entries[out/'report.tex']='report.tex'
     for p in (out/'figures').glob('*.pdf'):entries[p]='figures/'+p.name
     manifest={'pages':pages,'excluded':['datasets','tokenizer cache','all model weights','virtual environments'],'files':[]}

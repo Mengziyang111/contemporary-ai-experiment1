@@ -12,10 +12,10 @@
         "run_id": "rnn_lr0.001",
         "model_type": "rnn",
         "lr": 0.001,
-        "epochs": 20,
+        "epochs": 60,
         "batch_size": 128,
         "eval_batch_size": 64,
-        "patience": 5,
+        "patience": 10,
         "seed": 42,
         "dropout": 0.2,
         "label_smoothing": 0.1,
@@ -26,17 +26,68 @@
         "teacher_forcing": 1.0,
         "vocab_size": 8000
       },
+      "provenance": {
+        "schema_version": 1,
+        "dataset": {
+          "repository": "bentrevett/multi30k",
+          "revision": "4589883f3d09d4ef6361784e03f0ead219836469",
+          "direction": "de->en",
+          "files": {
+            "train.jsonl": {
+              "sha256": "de8a1bb324fcf14c44b17b2baee60304c9aba9e5f5889da8a955ffffebc71abb",
+              "rows": 29000,
+              "bytes": 4598515
+            },
+            "val.jsonl": {
+              "sha256": "f23e04140ebb001299365cd1d041da54c6cdd970b6eba64b7124242580f05e52",
+              "rows": 1014,
+              "bytes": 163562
+            },
+            "test.jsonl": {
+              "sha256": "0b997c04e05614fdca57c7997bb42822db69b4177d6dc96d80a5a6af8a758588",
+              "rows": 1000,
+              "bytes": 156307
+            }
+          },
+          "tokenizer_sha256": "3a0605d18579097eaccf04a4f1fef19c711426b316611c4a38ec9227400f8443",
+          "vocab_size": 8000,
+          "fit_split": "train only, both languages",
+          "preserve_case": true,
+          "truncation": false,
+          "max_token_lengths": {
+            "train": {
+              "de": 56,
+              "en": 50
+            },
+            "valid": {
+              "de": 50,
+              "en": 45
+            },
+            "test": {
+              "de": 41,
+              "en": 36
+            }
+          }
+        },
+        "vocab_size": 8000,
+        "source_sha256": {
+          "models.py": "1181d97d99686cd81c911b358f5b9cc4ddf8971a8aa9e783d3703858a00fed42",
+          "train.py": "a05665110d3c5ef00602ebce61e80e23a2bab8105cbe1136edeb0665b6b0880c",
+          "data.py": "72686766aa83b5d70a38d1946eee86ca6f80bd27170a416c1b317e89e797a3f5"
+        }
+      },
+      "best_checkpoint_sha256": "696ebea83b7bb8e87439d53258ecf0d6b15e21744417b01eb2629f7df1f5cbbf",
       "parameters": 3074048,
-      "best_epoch": 20,
-      "best_val_bleu4": 19.116161642986263,
-      "best_val_nll": 2.512131021098726,
-      "epochs_completed": 20,
+      "best_epoch": 52,
+      "best_val_bleu4": 24.95892863351215,
+      "best_val_nll": 2.24370044878334,
+      "epochs_completed": 60,
       "early_stopped": false,
-      "training_seconds": 109.57260999991558,
-      "validation_seconds": 8.52859640007955,
-      "total_epoch_seconds": 118.10120639999514,
+      "training_seconds": 322.0306676000182,
+      "validation_seconds": 26.45609580006567,
+      "total_epoch_seconds": 348.4867634000839,
       "timing_note": "GPU-synchronized epoch timing includes training and full validation; excludes checkpoint file writes",
-      "completed_at_utc": "2026-12-13T08:57:49.566453+00:00"
+      "completed_at_utc": "2026-12-19T12:28:18.702690+00:00"
     },
     {
       "run_id": "rnn_lr0.0005",
@@ -45,10 +96,10 @@
         "run_id": "rnn_lr0.0005",
         "model_type": "rnn",
         "lr": 0.0005,
-        "epochs": 20,
+        "epochs": 60,
         "batch_size": 128,
         "eval_batch_size": 64,
-        "patience": 5,
+        "patience": 10,
         "seed": 42,
         "dropout": 0.2,
         "label_smoothing": 0.1,
@@ -59,17 +110,68 @@
         "teacher_forcing": 1.0,
         "vocab_size": 8000
       },
+      "provenance": {
+        "schema_version": 1,
+        "dataset": {
+          "repository": "bentrevett/multi30k",
+          "revision": "4589883f3d09d4ef6361784e03f0ead219836469",
+          "direction": "de->en",
+          "files": {
+            "train.jsonl": {
+              "sha256": "de8a1bb324fcf14c44b17b2baee60304c9aba9e5f5889da8a955ffffebc71abb",
+              "rows": 29000,
+              "bytes": 4598515
+            },
+            "val.jsonl": {
+              "sha256": "f23e04140ebb001299365cd1d041da54c6cdd970b6eba64b7124242580f05e52",
+              "rows": 1014,
+              "bytes": 163562
+            },
+            "test.jsonl": {
+              "sha256": "0b997c04e05614fdca57c7997bb42822db69b4177d6dc96d80a5a6af8a758588",
+              "rows": 1000,
+              "bytes": 156307
+            }
+          },
+          "tokenizer_sha256": "3a0605d18579097eaccf04a4f1fef19c711426b316611c4a38ec9227400f8443",
+          "vocab_size": 8000,
+          "fit_split": "train only, both languages",
+          "preserve_case": true,
+          "truncation": false,
+          "max_token_lengths": {
+            "train": {
+              "de": 56,
+              "en": 50
+            },
+            "valid": {
+              "de": 50,
+              "en": 45
+            },
+            "test": {
+              "de": 41,
+              "en": 36
+            }
+          }
+        },
+        "vocab_size": 8000,
+        "source_sha256": {
+          "models.py": "1181d97d99686cd81c911b358f5b9cc4ddf8971a8aa9e783d3703858a00fed42",
+          "train.py": "a05665110d3c5ef00602ebce61e80e23a2bab8105cbe1136edeb0665b6b0880c",
+          "data.py": "72686766aa83b5d70a38d1946eee86ca6f80bd27170a416c1b317e89e797a3f5"
+        }
+      },
+      "best_checkpoint_sha256": "eb8ae467d8a10ca0650792d2585444bae0ec5272327612c688fa9c91a3596ad9",
       "parameters": 3074048,
-      "best_epoch": 18,
-      "best_val_bleu4": 12.364477033376858,
-      "best_val_nll": 2.981957230294586,
-      "epochs_completed": 20,
+      "best_epoch": 57,
+      "best_val_bleu4": 22.71770713414087,
+      "best_val_nll": 2.346836769444168,
+      "epochs_completed": 60,
       "early_stopped": false,
-      "training_seconds": 109.97243210009765,
-      "validation_seconds": 8.71779019990936,
-      "total_epoch_seconds": 118.69022230000701,
+      "training_seconds": 321.6585359000019,
+      "validation_seconds": 26.907398700001067,
+      "total_epoch_seconds": 348.56593460000295,
       "timing_note": "GPU-synchronized epoch timing includes training and full validation; excludes checkpoint file writes",
-      "completed_at_utc": "2026-12-13T08:59:49.363733+00:00"
+      "completed_at_utc": "2026-12-19T12:34:10.252820+00:00"
     },
     {
       "run_id": "transformer_lr0.001",
@@ -78,10 +180,10 @@
         "run_id": "transformer_lr0.001",
         "model_type": "transformer",
         "lr": 0.001,
-        "epochs": 20,
+        "epochs": 60,
         "batch_size": 128,
         "eval_batch_size": 64,
-        "patience": 5,
+        "patience": 10,
         "seed": 42,
         "dropout": 0.2,
         "label_smoothing": 0.1,
@@ -92,17 +194,68 @@
         "teacher_forcing": 1.0,
         "vocab_size": 8000
       },
+      "provenance": {
+        "schema_version": 1,
+        "dataset": {
+          "repository": "bentrevett/multi30k",
+          "revision": "4589883f3d09d4ef6361784e03f0ead219836469",
+          "direction": "de->en",
+          "files": {
+            "train.jsonl": {
+              "sha256": "de8a1bb324fcf14c44b17b2baee60304c9aba9e5f5889da8a955ffffebc71abb",
+              "rows": 29000,
+              "bytes": 4598515
+            },
+            "val.jsonl": {
+              "sha256": "f23e04140ebb001299365cd1d041da54c6cdd970b6eba64b7124242580f05e52",
+              "rows": 1014,
+              "bytes": 163562
+            },
+            "test.jsonl": {
+              "sha256": "0b997c04e05614fdca57c7997bb42822db69b4177d6dc96d80a5a6af8a758588",
+              "rows": 1000,
+              "bytes": 156307
+            }
+          },
+          "tokenizer_sha256": "3a0605d18579097eaccf04a4f1fef19c711426b316611c4a38ec9227400f8443",
+          "vocab_size": 8000,
+          "fit_split": "train only, both languages",
+          "preserve_case": true,
+          "truncation": false,
+          "max_token_lengths": {
+            "train": {
+              "de": 56,
+              "en": 50
+            },
+            "valid": {
+              "de": 50,
+              "en": 45
+            },
+            "test": {
+              "de": 41,
+              "en": 36
+            }
+          }
+        },
+        "vocab_size": 8000,
+        "source_sha256": {
+          "models.py": "1181d97d99686cd81c911b358f5b9cc4ddf8971a8aa9e783d3703858a00fed42",
+          "train.py": "a05665110d3c5ef00602ebce61e80e23a2bab8105cbe1136edeb0665b6b0880c",
+          "data.py": "72686766aa83b5d70a38d1946eee86ca6f80bd27170a416c1b317e89e797a3f5"
+        }
+      },
+      "best_checkpoint_sha256": "424f08951cbb4b796b61382136a2189b1afb5c4e4c75bb1fed9baef4986e9134",
       "parameters": 3227200,
-      "best_epoch": 20,
-      "best_val_bleu4": 39.23318211028624,
-      "best_val_nll": 1.6745261572576633,
-      "epochs_completed": 20,
-      "early_stopped": false,
-      "training_seconds": 109.05414669995662,
-      "validation_seconds": 34.9225213000027,
-      "total_epoch_seconds": 143.97666799995932,
+      "best_epoch": 41,
+      "best_val_bleu4": 41.75821112773245,
+      "best_val_nll": 1.6079820844322252,
+      "epochs_completed": 51,
+      "early_stopped": true,
+      "training_seconds": 294.69383580001886,
+      "validation_seconds": 90.23702189998585,
+      "total_epoch_seconds": 384.9308577000047,
       "timing_note": "GPU-synchronized epoch timing includes training and full validation; excludes checkpoint file writes",
-      "completed_at_utc": "2026-12-13T09:02:14.795540+00:00"
+      "completed_at_utc": "2026-12-19T12:40:38.640390+00:00"
     },
     {
       "run_id": "transformer_lr0.0005",
@@ -111,10 +264,10 @@
         "run_id": "transformer_lr0.0005",
         "model_type": "transformer",
         "lr": 0.0005,
-        "epochs": 20,
+        "epochs": 60,
         "batch_size": 128,
         "eval_batch_size": 64,
-        "patience": 5,
+        "patience": 10,
         "seed": 42,
         "dropout": 0.2,
         "label_smoothing": 0.1,
@@ -125,17 +278,68 @@
         "teacher_forcing": 1.0,
         "vocab_size": 8000
       },
+      "provenance": {
+        "schema_version": 1,
+        "dataset": {
+          "repository": "bentrevett/multi30k",
+          "revision": "4589883f3d09d4ef6361784e03f0ead219836469",
+          "direction": "de->en",
+          "files": {
+            "train.jsonl": {
+              "sha256": "de8a1bb324fcf14c44b17b2baee60304c9aba9e5f5889da8a955ffffebc71abb",
+              "rows": 29000,
+              "bytes": 4598515
+            },
+            "val.jsonl": {
+              "sha256": "f23e04140ebb001299365cd1d041da54c6cdd970b6eba64b7124242580f05e52",
+              "rows": 1014,
+              "bytes": 163562
+            },
+            "test.jsonl": {
+              "sha256": "0b997c04e05614fdca57c7997bb42822db69b4177d6dc96d80a5a6af8a758588",
+              "rows": 1000,
+              "bytes": 156307
+            }
+          },
+          "tokenizer_sha256": "3a0605d18579097eaccf04a4f1fef19c711426b316611c4a38ec9227400f8443",
+          "vocab_size": 8000,
+          "fit_split": "train only, both languages",
+          "preserve_case": true,
+          "truncation": false,
+          "max_token_lengths": {
+            "train": {
+              "de": 56,
+              "en": 50
+            },
+            "valid": {
+              "de": 50,
+              "en": 45
+            },
+            "test": {
+              "de": 41,
+              "en": 36
+            }
+          }
+        },
+        "vocab_size": 8000,
+        "source_sha256": {
+          "models.py": "1181d97d99686cd81c911b358f5b9cc4ddf8971a8aa9e783d3703858a00fed42",
+          "train.py": "a05665110d3c5ef00602ebce61e80e23a2bab8105cbe1136edeb0665b6b0880c",
+          "data.py": "72686766aa83b5d70a38d1946eee86ca6f80bd27170a416c1b317e89e797a3f5"
+        }
+      },
+      "best_checkpoint_sha256": "d62d2b160cc396421fb1d882cb59aa2b5515c89d2212518add80e868c1465d60",
       "parameters": 3227200,
-      "best_epoch": 20,
-      "best_val_bleu4": 36.06396210577624,
-      "best_val_nll": 1.872234555384156,
-      "epochs_completed": 20,
+      "best_epoch": 53,
+      "best_val_bleu4": 40.333673554579,
+      "best_val_nll": 1.6134644021198248,
+      "epochs_completed": 60,
       "early_stopped": false,
-      "training_seconds": 107.55795220009168,
-      "validation_seconds": 49.98501410003519,
-      "total_epoch_seconds": 157.54296630012686,
+      "training_seconds": 341.9286908999493,
+      "validation_seconds": 111.8035226000793,
+      "total_epoch_seconds": 453.7322135000286,
       "timing_note": "GPU-synchronized epoch timing includes training and full validation; excludes checkpoint file writes",
-      "completed_at_utc": "2026-12-13T09:04:53.846264+00:00"
+      "completed_at_utc": "2026-12-19T12:48:16.387140+00:00"
     },
     {
       "run_id": "rnn_attention_lr0.001",
@@ -144,10 +348,10 @@
         "run_id": "rnn_attention_lr0.001",
         "model_type": "rnn_attention",
         "lr": 0.001,
-        "epochs": 20,
+        "epochs": 60,
         "batch_size": 128,
         "eval_batch_size": 64,
-        "patience": 5,
+        "patience": 10,
         "seed": 42,
         "dropout": 0.2,
         "label_smoothing": 0.1,
@@ -158,17 +362,68 @@
         "teacher_forcing": 1.0,
         "vocab_size": 8000
       },
+      "provenance": {
+        "schema_version": 1,
+        "dataset": {
+          "repository": "bentrevett/multi30k",
+          "revision": "4589883f3d09d4ef6361784e03f0ead219836469",
+          "direction": "de->en",
+          "files": {
+            "train.jsonl": {
+              "sha256": "de8a1bb324fcf14c44b17b2baee60304c9aba9e5f5889da8a955ffffebc71abb",
+              "rows": 29000,
+              "bytes": 4598515
+            },
+            "val.jsonl": {
+              "sha256": "f23e04140ebb001299365cd1d041da54c6cdd970b6eba64b7124242580f05e52",
+              "rows": 1014,
+              "bytes": 163562
+            },
+            "test.jsonl": {
+              "sha256": "0b997c04e05614fdca57c7997bb42822db69b4177d6dc96d80a5a6af8a758588",
+              "rows": 1000,
+              "bytes": 156307
+            }
+          },
+          "tokenizer_sha256": "3a0605d18579097eaccf04a4f1fef19c711426b316611c4a38ec9227400f8443",
+          "vocab_size": 8000,
+          "fit_split": "train only, both languages",
+          "preserve_case": true,
+          "truncation": false,
+          "max_token_lengths": {
+            "train": {
+              "de": 56,
+              "en": 50
+            },
+            "valid": {
+              "de": 50,
+              "en": 45
+            },
+            "test": {
+              "de": 41,
+              "en": 36
+            }
+          }
+        },
+        "vocab_size": 8000,
+        "source_sha256": {
+          "models.py": "1181d97d99686cd81c911b358f5b9cc4ddf8971a8aa9e783d3703858a00fed42",
+          "train.py": "a05665110d3c5ef00602ebce61e80e23a2bab8105cbe1136edeb0665b6b0880c",
+          "data.py": "72686766aa83b5d70a38d1946eee86ca6f80bd27170a416c1b317e89e797a3f5"
+        }
+      },
+      "best_checkpoint_sha256": "6a187f630b9dd61e5ab342b2f47747f72c9dba4ac6b0ef22e8f18260f25f5e58",
       "parameters": 3123200,
-      "best_epoch": 16,
-      "best_val_bleu4": 34.741006860514474,
-      "best_val_nll": 1.9840608438868432,
-      "epochs_completed": 20,
-      "early_stopped": false,
-      "training_seconds": 119.39545280003222,
-      "validation_seconds": 10.745418500009691,
-      "total_epoch_seconds": 130.1408713000419,
+      "best_epoch": 33,
+      "best_val_bleu4": 37.18609550000603,
+      "best_val_nll": 1.8105277480593154,
+      "epochs_completed": 43,
+      "early_stopped": true,
+      "training_seconds": 326.90635800000746,
+      "validation_seconds": 33.460294400007115,
+      "total_epoch_seconds": 360.3666524000146,
       "timing_note": "GPU-synchronized epoch timing includes training and full validation; excludes checkpoint file writes",
-      "completed_at_utc": "2026-12-13T09:07:05.034954+00:00"
+      "completed_at_utc": "2026-12-19T12:54:19.373362+00:00"
     },
     {
       "run_id": "rnn_attention_lr0.0005",
@@ -177,10 +432,10 @@
         "run_id": "rnn_attention_lr0.0005",
         "model_type": "rnn_attention",
         "lr": 0.0005,
-        "epochs": 20,
+        "epochs": 60,
         "batch_size": 128,
         "eval_batch_size": 64,
-        "patience": 5,
+        "patience": 10,
         "seed": 42,
         "dropout": 0.2,
         "label_smoothing": 0.1,
@@ -191,20 +446,71 @@
         "teacher_forcing": 1.0,
         "vocab_size": 8000
       },
+      "provenance": {
+        "schema_version": 1,
+        "dataset": {
+          "repository": "bentrevett/multi30k",
+          "revision": "4589883f3d09d4ef6361784e03f0ead219836469",
+          "direction": "de->en",
+          "files": {
+            "train.jsonl": {
+              "sha256": "de8a1bb324fcf14c44b17b2baee60304c9aba9e5f5889da8a955ffffebc71abb",
+              "rows": 29000,
+              "bytes": 4598515
+            },
+            "val.jsonl": {
+              "sha256": "f23e04140ebb001299365cd1d041da54c6cdd970b6eba64b7124242580f05e52",
+              "rows": 1014,
+              "bytes": 163562
+            },
+            "test.jsonl": {
+              "sha256": "0b997c04e05614fdca57c7997bb42822db69b4177d6dc96d80a5a6af8a758588",
+              "rows": 1000,
+              "bytes": 156307
+            }
+          },
+          "tokenizer_sha256": "3a0605d18579097eaccf04a4f1fef19c711426b316611c4a38ec9227400f8443",
+          "vocab_size": 8000,
+          "fit_split": "train only, both languages",
+          "preserve_case": true,
+          "truncation": false,
+          "max_token_lengths": {
+            "train": {
+              "de": 56,
+              "en": 50
+            },
+            "valid": {
+              "de": 50,
+              "en": 45
+            },
+            "test": {
+              "de": 41,
+              "en": 36
+            }
+          }
+        },
+        "vocab_size": 8000,
+        "source_sha256": {
+          "models.py": "1181d97d99686cd81c911b358f5b9cc4ddf8971a8aa9e783d3703858a00fed42",
+          "train.py": "a05665110d3c5ef00602ebce61e80e23a2bab8105cbe1136edeb0665b6b0880c",
+          "data.py": "72686766aa83b5d70a38d1946eee86ca6f80bd27170a416c1b317e89e797a3f5"
+        }
+      },
+      "best_checkpoint_sha256": "d332fe76770e58ee93ed19e345b54b44450b905fda67c0f3acd81643ad228ffc",
       "parameters": 3123200,
-      "best_epoch": 20,
-      "best_val_bleu4": 28.06036780582074,
-      "best_val_nll": 2.3645424695834993,
-      "epochs_completed": 20,
-      "early_stopped": false,
-      "training_seconds": 119.65370589998201,
-      "validation_seconds": 11.397051200037822,
-      "total_epoch_seconds": 131.05075710001984,
+      "best_epoch": 40,
+      "best_val_bleu4": 35.751322867717,
+      "best_val_nll": 1.9076085648263337,
+      "epochs_completed": 50,
+      "early_stopped": true,
+      "training_seconds": 561.1645369000762,
+      "validation_seconds": 65.22111219997169,
+      "total_epoch_seconds": 626.3856491000479,
       "timing_note": "GPU-synchronized epoch timing includes training and full validation; excludes checkpoint file writes",
-      "completed_at_utc": "2026-12-13T09:09:17.248943+00:00"
+      "completed_at_utc": "2026-12-19T13:04:50.349035+00:00"
     }
   ],
   "test_used_for_selection": false,
   "criterion": "highest full validation greedy BLEU-4; then lower validation token NLL; then run_id",
-  "frozen_at_utc": "2026-12-13T09:09:17.259992+00:00"
+  "frozen_at_utc": "2026-12-19T13:04:50.393291+00:00"
 }

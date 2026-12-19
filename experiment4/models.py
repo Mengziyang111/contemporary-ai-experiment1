@@ -6,6 +6,7 @@ from typing import Any
 
 import torch
 from torch import nn
+from torch.nn import functional as F
 from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
 
 PAD, UNK, BOS, EOS = 0, 1, 2, 3
@@ -151,6 +152,131 @@ class PositionalEncoding(nn.Module):
         return values + self.pe[:, :values.shape[1]].to(values.dtype)
 
 
+class MultiHeadAttention(nn.Module):
+    """Explicit Q/K/V projection, scaled dot product, head merge and projection.
+
+    Boolean masks use True for positions that cannot be attended to. Parameter
+    names match PyTorch's reference module solely to support numerical tests;
+    this implementation does not call its attention or Transformer operators.
+    """
+
+    def __init__(self, dim: int, heads: int, dropout: float):
+        super().__init__()
+        if dim % heads:
+            raise ValueError("Embedding dimension must be divisible by heads")
+        self.heads, self.head_dim = heads, dim // heads
+        self.in_proj_weight = nn.Parameter(torch.empty(3 * dim, dim))
+        self.in_proj_bias = nn.Parameter(torch.zeros(3 * dim))
+        self.out_proj = nn.Linear(dim, dim)
+        self.attention_dropout = nn.Dropout(dropout)
+        nn.init.xavier_uniform_(self.in_proj_weight)
+        nn.init.zeros_(self.out_proj.bias)
+
+    def forward(self, query, key, value, key_padding_mask=None, attn_mask=None):
+        batch, queries, dim = query.shape
+        keys = key.shape[1]
+        weights = self.in_proj_weight.chunk(3, dim=0)
+        biases = self.in_proj_bias.chunk(3, dim=0)
+        projected = [F.linear(x, w, b) for x, w, b in
+                     zip((query, key, value), weights, biases)]
+        q, k, v = [x.reshape(batch, -1, self.heads, self.head_dim).transpose(1, 2)
+                   for x in projected]
+        scores = torch.matmul(q / math.sqrt(self.head_dim), k.transpose(-2, -1))
+        blocked = torch.zeros((batch, 1, queries, keys), dtype=torch.bool, device=query.device)
+        if key_padding_mask is not None:
+            blocked = blocked | key_padding_mask[:, None, None, :]
+        if attn_mask is not None:
+            blocked = blocked | attn_mask[None, None, :, :]
+        scores = scores.masked_fill(blocked, -torch.inf)
+        # Empty source rows are not present in Multi30k, but make their behavior
+        # finite as well: all blocked keys give zero attention, never NaN.
+        scores = scores.masked_fill(blocked.all(-1, keepdim=True), 0)
+        probabilities = scores.float().softmax(-1).to(q.dtype).masked_fill(blocked, 0)
+        attended = torch.matmul(self.attention_dropout(probabilities), v)
+        merged = attended.transpose(1, 2).contiguous().reshape(batch, queries, dim)
+        return self.out_proj(merged)
+
+
+class EncoderLayer(nn.Module):
+    """Post-normalization encoder: self attention followed by positionwise FFN."""
+
+    def __init__(self, dim, heads, feedforward_dim, dropout):
+        super().__init__()
+        self.self_attn = MultiHeadAttention(dim, heads, dropout)
+        self.linear1, self.linear2 = nn.Linear(dim, feedforward_dim), nn.Linear(feedforward_dim, dim)
+        self.norm1, self.norm2 = nn.LayerNorm(dim), nn.LayerNorm(dim)
+        self.dropout = nn.Dropout(dropout)
+        self.dropout1, self.dropout2 = nn.Dropout(dropout), nn.Dropout(dropout)
+
+    def forward(self, src, src_key_padding_mask=None):
+        attended = self.self_attn(src, src, src, key_padding_mask=src_key_padding_mask)
+        hidden = self.norm1(src + self.dropout1(attended))
+        feedforward = self.linear2(self.dropout(F.relu(self.linear1(hidden))))
+        return self.norm2(hidden + self.dropout2(feedforward))
+
+
+class DecoderLayer(nn.Module):
+    """Masked self attention, encoder cross attention and positionwise FFN."""
+
+    def __init__(self, dim, heads, feedforward_dim, dropout):
+        super().__init__()
+        self.self_attn = MultiHeadAttention(dim, heads, dropout)
+        self.multihead_attn = MultiHeadAttention(dim, heads, dropout)
+        self.linear1, self.linear2 = nn.Linear(dim, feedforward_dim), nn.Linear(feedforward_dim, dim)
+        self.norm1, self.norm2, self.norm3 = nn.LayerNorm(dim), nn.LayerNorm(dim), nn.LayerNorm(dim)
+        self.dropout = nn.Dropout(dropout)
+        self.dropout1, self.dropout2, self.dropout3 = [nn.Dropout(dropout) for _ in range(3)]
+
+    def forward(self, tgt, memory, tgt_mask=None, tgt_key_padding_mask=None,
+                memory_key_padding_mask=None):
+        attended = self.self_attn(tgt, tgt, tgt, key_padding_mask=tgt_key_padding_mask,
+                                 attn_mask=tgt_mask)
+        hidden = self.norm1(tgt + self.dropout1(attended))
+        context = self.multihead_attn(hidden, memory, memory, key_padding_mask=memory_key_padding_mask)
+        hidden = self.norm2(hidden + self.dropout2(context))
+        feedforward = self.linear2(self.dropout(F.relu(self.linear1(hidden))))
+        return self.norm3(hidden + self.dropout3(feedforward))
+
+
+class Encoder(nn.Module):
+    def __init__(self, dim, heads, layers, feedforward_dim, dropout):
+        super().__init__()
+        self.layers = nn.ModuleList([EncoderLayer(dim, heads, feedforward_dim, dropout)
+                                     for _ in range(layers)])
+        self.norm = nn.LayerNorm(dim)
+
+    def forward(self, src, src_key_padding_mask=None):
+        for layer in self.layers:
+            src = layer(src, src_key_padding_mask)
+        return self.norm(src)
+
+
+class Decoder(nn.Module):
+    def __init__(self, dim, heads, layers, feedforward_dim, dropout):
+        super().__init__()
+        self.layers = nn.ModuleList([DecoderLayer(dim, heads, feedforward_dim, dropout)
+                                     for _ in range(layers)])
+        self.norm = nn.LayerNorm(dim)
+
+    def forward(self, tgt, memory, tgt_mask=None, tgt_key_padding_mask=None,
+                memory_key_padding_mask=None):
+        for layer in self.layers:
+            tgt = layer(tgt, memory, tgt_mask, tgt_key_padding_mask, memory_key_padding_mask)
+        return self.norm(tgt)
+
+
+class TransformerCore(nn.Module):
+    """Hand-built Transformer core; framework modules are only basic layers."""
+
+    def __init__(self, dim, heads, layers, feedforward_dim, dropout):
+        super().__init__()
+        self.encoder = Encoder(dim, heads, layers, feedforward_dim, dropout)
+        self.decoder = Decoder(dim, heads, layers, feedforward_dim, dropout)
+        for parameter in self.parameters():
+            if parameter.dim() > 1:
+                nn.init.xavier_uniform_(parameter)
+
+
 class TransformerSeq2Seq(Seq2Seq):
     def __init__(self, vocab_size: int, embedding_dim: int = 192, heads: int = 4,
                  layers: int = 2, feedforward_dim: int = 512, dropout: float = 0.2):
@@ -158,12 +284,7 @@ class TransformerSeq2Seq(Seq2Seq):
         self.embedding = nn.Embedding(vocab_size, embedding_dim, padding_idx=PAD)
         self.positional = PositionalEncoding(embedding_dim)
         self.dropout = nn.Dropout(dropout)
-        self.transformer = nn.Transformer(
-            d_model=embedding_dim, nhead=heads, num_encoder_layers=layers,
-            num_decoder_layers=layers, dim_feedforward=feedforward_dim, dropout=dropout,
-            batch_first=True, norm_first=False, activation="relu")
-        self.transformer.encoder.enable_nested_tensor = False
-        self.transformer.encoder.use_nested_tensor = False
+        self.transformer = TransformerCore(embedding_dim, heads, layers, feedforward_dim, dropout)
         self.output = nn.Linear(embedding_dim, vocab_size)
         self.output.weight = self.embedding.weight
         self.scale = math.sqrt(embedding_dim)

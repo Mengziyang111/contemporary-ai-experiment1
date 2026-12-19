@@ -111,8 +111,7 @@
 % ==========================================
 % 正文开始
 % ==========================================
-\begin{document}
-\begin{center}
+\begin{document}\begin{center}
 {\heiti\zihao{2} Seq2Seq 德英翻译实验报告}
 \vspace{0.5cm}
 \begin{tabular}{rlrl}
@@ -122,83 +121,168 @@
 \end{center}
 \noindent 代码仓库：\url{https://github.com/Mengziyang111/contemporary-ai-experiment1}\par
 \section{实验目的}
-以Multi30k德语描述到英语描述的翻译为序列生成任务，比较参数量接近的GRU与Transformer；通过完整验证集选择学习率和检查点，在原始测试集统一评估生成质量。进一步加入注意力，检验固定向量编码的局限，并观察梯度和词元对齐。
+在Multi30k原始德英划分上，比较相近参数量的GRU、GRU+Attention和Transformer，回答三个问题：固定状态是否限制翻译质量。延长训练后的架构差异是否仍然存在。更宽的生成搜索是否值得额外耗时。用验证集完成学习率、检查点和解码选择，再统一评估测试集。增加三随机种子验证、手写Transformer和生成诊断。
 \section{实验环境}
-Windows 11，Python 3.13，PyTorch 2.7.1+cu126，NVIDIA GeForce RTX 4060 Laptop GPU（8GB）。训练使用CUDA AMP，生成与BERTScore使用FP32，固定seed=42，cuDNN确定性设置开启。具体版本及数据校验值见environment.json。
+Windows 11，Python 3.13.9，PyTorch 2.7.1+cu126，RTX 4060 Laptop GPU（8GB）。训练使用CUDA AMP FP16，生成和BERTScore使用FP32。CPU线程数4，cuDNN deterministic=True、benchmark=False。主实验seed=42，复核seed=43、44。跨平台可能有细微数值差异。完整环境、源码和数据摘要保存在environment.json。
 \section{实验原理}
-\subsection{问题定义}
-给定源序列$x$，自回归模型分解条件概率：
-\begin{equation}p(y|x)=\prod_{t=1}^{T}p(y_t|y_{<t},x).\end{equation}
-GRU编码器将源序列映射为最终隐状态，初始化解码器；训练输入目标前缀，推断输入上一步生成词元。无注意力模型依赖固定长度的状态传递源信息。
-\subsection{优化目标与注意力}
-交叉熵忽略PAD位置，训练使用0.1标签平滑，记录的NLL另按未平滑目标计算。注意力模型令$\alpha_{tj}=\mathrm{softmax}_j(s_t^Th_j/\sqrt{256})$，将上下文$c_t=\sum_j\alpha_{tj}h_j$与解码状态拼接后预测。
-Transformer由多头注意力、前馈网络、残差及层归一化构成，使用正弦位置编码；解码器因果遮罩防止读取未来目标，源/目标PAD及交叉注意力均使用补齐遮罩。
+\subsection{自回归生成与GRU}
+给定源序列$x$，模型分解$p(y|x)=\prod_t p(y_t|y_{<t},x)$。GRU通过重置门$r_t$、更新门$z_t$平衡新信息与旧状态：
+\begin{equation}
+\begin{aligned}
+r_t&=\sigma(W_r x_t+U_rh_{t-1}+b_r),\quad z_t=\sigma(W_zx_t+U_zh_{t-1}+b_z),\\
+\widetilde h_t&=\tanh(W_hx_t+b_h+r_t\odot(U_hh_{t-1}+b'_h)),\\
+h_t&=(1-z_t)\odot\widetilde h_t+z_t\odot h_{t-1}.
+\end{aligned}
+\end{equation}
+此处候选状态采用PyTorch GRU的门控约定。编码器的两层终态初始化两层解码器。无注意力模型仅通过此固定向量传递源信息。训练输入真实目标前缀（teacher forcing），推断输入模型生成前缀，两种输入分布不同，可能产生累计错误。
+\subsection{注意力对照}
+借鉴全局注意力\cite{luong}，对每个目标状态$s_t$查询所有有效源状态：
+\begin{equation}
+\alpha_{tj}=\frac{\exp(s_t^Th_j/\sqrt{256})}{\sum_{k\notin PAD}\exp(s_t^Th_k/\sqrt{256})},\qquad c_t=\sum_j\alpha_{tj}h_j.
+\end{equation}
+将$[s_t;c_t]$投影到192维，再用共享词嵌入矩阵预测。仅增加上下文投影，编码器、解码器、训练预算保持一致。可检验显式访问源位置的作用。
 \clearpage
+\subsection{手写Transformer核心}
+模型按Transformer结构\cite{vaswani}搭建，各层的投影、遮罩和注意力运算由基础张量算子实现。每层完成Q/K/V投影、4头拆分、带遮罩的缩放点积、softmax、头拼接和输出投影：
+\begin{equation}
+\operatorname{Attention}(Q,K,V)=\operatorname{softmax}(QK^T/\sqrt{d_k}+M)V,\quad d_k=192/4=48.
+\end{equation}
+编码器依次做自注意力和逐位置前馈运算，解码器还会查询编码器输出。各子层先做残差相加，再做归一化，即$\operatorname{LN}(x+\operatorname{Dropout}(f(x)))$（post-norm），堆叠末端再加一次LayerNorm。前馈网络为$W_2\operatorname{ReLU}(W_1x+b_1)+b_2$。输入嵌入乘$\sqrt{192}$并加正弦位置编码。
+\begin{equation}
+PE_{p,2i}=\sin(p/10000^{2i/192}),\quad PE_{p,2i+1}=\cos(p/10000^{2i/192}).
+\end{equation}
+源PAD在编码自注意力和交叉注意力中被屏蔽。目标PAD与严格上三角因果遮罩同时生效，使第$t$步不能读取未来目标。全被遮罩时返回零注意力以避免NaN。check\_models.py将相同参数复制到PyTorch参考模型，核对前向结果和参数梯度，并检查未来词扰动、补齐不变性和逐步解码。
+\subsection{优化目标与束搜索}
+训练交叉熵忽略PAD，标签平滑$\epsilon=0.1$，每个有效位置目标分布为$(1-\epsilon)\mathbf{1}_{y}+\epsilon/V$。图中的NLL另以未平滑目标计算：
+\begin{equation}
+L_{\rm NLL}=-\frac{1}{N_{\rm token}}\sum_{i,t:y_{it}\ne PAD}\log p(y_{it}|y_{i,<t},x_i).
+\end{equation}
+贪心每步只保留最大概率词，束搜索保留$B=4$条候选。结束序列仅追加PAD且不再累加概率。最后用GNMT形式的长度惩罚\cite{wu}排序：
+\begin{equation}
+S(y)=\log p(y|x)\big/((5+|y|)/6)^\alpha,\qquad \alpha\in\{0,0.6,1.0\}.
+\end{equation}
+长度$|y|$包含EOS，不含BOS/PAD。实现按累计原始对数概率保留有限候选，长度惩罚只用于末端排序，因此是近似搜索。禁用PAD/BOS作为未结束序列的输出，EOS终止，上限80词元。三模型使用相同规则。已用已知最佳序列的微型案例检查状态重排与EOS处理。
 \section{实验方法}
-\subsection{数据处理}
-采用指定Multi30k数据集的原始训练、验证、测试划分，样本数分别为29,000/1,014/1,000，未重新划分、去重或截断。仅在训练集的两种语言上拟合8,000词元的共享Byte-level BPE，保留大小写。四种特殊标记PAD、UNK、BOS、EOS的ID依次为0至3；按批动态补齐。数据版本及SHA-256均有记录，验证与测试不参与词表学习。
-\subsection{模型与训练设置}
-三模型共享源/目标192维嵌入，并绑定目标输出权重，参数按唯一可训练张量计数。GRU编码器和解码器均为2层、隐藏256；Transformer为2层编码器、2层解码器、4个头、前馈维度512。GRU注意力模型增加拼接投影，其他结构相同。
-每模型分别运行学习率0.001和0.0005，最多20轮，batch=128，dropout=0.2，AdamW权重衰减0.0001，梯度裁剪阈值1，余弦学习率降至初值的10\%。每轮对完整验证集进行贪心生成，以BLEU-4最高选检查点，平手时取较低NLL；连续5轮不改善则提前停止。三模型使用相同搜索预算。全程teacher forcing为1，推断时使用自身输出，可能存在曝光偏差。
-\subsection{统一评估协议}
-各模型内部先按验证集选学习率，冻结后一次性评估测试集。生成上限80词元、遇EOS结束，均使用FP32贪心解码。BLEU采用SacreBLEU、13a分词、大小写敏感、指数平滑，分别计算最高阶数为1/2/4的语料级累计BLEU，范围0--100。ROUGE-L为逐句F1平均，使用rouge-score默认不词干化，范围0--1。
-BERTScore使用指定microsoft/deberta-large-mnli官方权重，取默认第18层、idf=False、rescale=False、慢分词器，报告逐句F1的平均值；本地路径仅用于离线读取相同权重。评估批大小64，不改变指标定义。
-训练时间按GPU同步计时，包含前向、反向和更新；验证生成时间另记，表中不含验证及检查点写盘。注意训练NLL处于dropout启用和参数不断更新状态，而验证NLL为每轮结束时的eval模式。
+\subsection{数据与参数公平性}
+使用指定bentrevett/multi30k原始29,000/1,014/1,000划分，方向de$\rightarrow$en，不重划分、不去重、不截断。共享Byte-level BPE仅拟合训练集两种语言，词表8,000、保留大小写，PAD/UNK/BOS/EOS编号0/1/2/3，按批动态补齐。固定数据revision和文件SHA-256。空缓存重建的分词器摘要与记录一致。
+\clearpage
+\begin{table}[H]\centering\caption{网络配置。共享源/目标嵌入，并绑定输出权重}
+\begin{tabular}{lrrr}\toprule 项目&GRU&GRU+Attention&Transformer\\\midrule
+嵌入维度&192&192&192\\
+编码器/解码器层数&2/2&2/2&2/2\\
+隐藏维度或前馈维度&256&256&512\\
+注意力头数&--&单头&4\\
+唯一可训练参数&3,074,048&3,123,200&3,227,200\\\bottomrule
+\end{tabular}\end{table}
+Transformer相对基础GRU仅多4.98\%参数，注意力GRU多1.60\%。两层单向GRU使用packed sequence，避免PAD改变最终状态。三模型均从随机初始化训练，不使用预训练翻译参数。
+\subsection{训练、选型与复核}
+三模型分别搜索初始学习率0.001、0.0005，其余固定：batch=128，dropout=0.2，AdamW（$\beta_1=0.9,\beta_2=0.999$，weight decay=$10^{-4}$），梯度范数上限1，余弦调度在60轮内降到初值10\%。每组最多60轮，连续10轮完整验证集贪心BLEU-4不提高则停止，平手取较低NLL。每架构的学习率搜索预算相同。
+先在seed=42选学习率和最佳检查点，然后用相同选定学习率、预算在seed=43、44独立重训，仅比较验证性能，测试主种子固定42，不挑最好种子。共6组搜索加6组重复训练。对主种子最佳检查点，完整验证集比较1种贪心与3种束搜索配置，以验证BLEU-4选择解码，记录冻结时间和检查点摘要后进行测试。
+训练耗时在CUDA同步后计量，包含前向、反向和参数更新。验证时间另记，不含检查点写盘。比较单轮时间与累计时间，避免把提前停止的不同轮数误当成架构速度差异。训练NLL在dropout启用及参数持续更新时统计，验证NLL使用轮末固定参数，二者不是同条件损失。
+\subsection{指标与可复现流程}
+测试集统一计算BLEU-1/2/4、ROUGE-L及BERTScore。BLEU为SacreBLEU语料级累计指标，13a分词、大小写敏感、指数平滑、尺度0--100。ROUGE-L为默认不词干化的逐句F1平均，尺度0--1。BERTScore\cite{bert}使用指定microsoft/deberta-large-mnli官方固定权重，默认18层、idf=False、rescale=False、慢分词器，FP32，报告平均F1。模型选定解码与统一贪心对照均评测。
+源码、数据、分词器与检查点身份均有记录。仅当完成记录和有效best.pt一致时跳过。提交包无权重时自动归档历史记录并重训，同配置中断从last.pt恢复，损坏或不匹配权重明确报错。12项CPU回归覆盖这些分支。README提供从数据准备到报告重建的完整命令。自定义结果目录可传递给训练、调参、评估和报告工具。
 \clearpage
 \section{实验结果与分析}
-\subsection{验证选型和计算开销}
-\begin{table}[H]\centering\caption{六组完整验证对照；时间为实际训练累计秒数}
-\begin{tabular}{lrrrrr}\toprule 模型&初始LR&参数量&最佳轮&验证BLEU-4&训练秒\\\midrule
-GRU & 0.001 & 3,074,048 & 20 & 19.12 & 109.6 \\
-GRU & 0.0005 & 3,074,048 & 18 & 12.36 & 110.0 \\
-Transformer & 0.001 & 3,227,200 & 20 & 39.23 & 109.1 \\
-Transformer & 0.0005 & 3,227,200 & 20 & 36.06 & 107.6 \\
-GRU+Attention & 0.001 & 3,123,200 & 16 & 34.74 & 119.4 \\
-GRU+Attention & 0.0005 & 3,123,200 & 20 & 28.06 & 119.7 \\
+\subsection{学习率、收敛与耗时}
+\begin{table}[H]\centering\caption{seed=42全部候选。实际轮数/最佳轮，完整验证贪心BLEU-4}
+\begin{tabular}{lrrrrrr}\toprule 模型&初始LR&轮数/最佳&验证BLEU&验证NLL&训练秒&秒/轮\\\midrule
+GRU & 0.001 & 60/52 & 24.96 & 2.244 & 322.0 & 5.37 \\
+GRU & 0.0005 & 60/57 & 22.72 & 2.347 & 321.7 & 5.36 \\
+GRU+Attention & 0.001 & 43/33 & 37.19 & 1.811 & 326.9 & 7.60 \\
+GRU+Attention & 0.0005 & 50/40 & 35.75 & 1.908 & 561.2 & 11.22 \\
+Transformer & 0.001 & 51/41 & 41.76 & 1.608 & 294.7 & 5.78 \\
+Transformer & 0.0005 & 60/53 & 40.33 & 1.613 & 341.9 & 5.70 \\
 \bottomrule\end{tabular}\end{table}
-基础GRU与Transformer参数量相差4.98\%，选中配置的训练耗时均约109秒。虽然Transformer单轮训练不显著更快，但第4轮验证BLEU-4已达30.17，超过基础GRU第20轮的19.12；它在相似参数量和训练预算下取得更高生成质量。所有比较限于本实验设置。
-\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/curves.pdf}\caption{选定学习率下的真实训练/验证NLL与完整验证集BLEU-4，未平滑曲线}\end{figure}
-\subsection{独立测试指标}
-\begin{table}[H]\centering\caption{官方1,000条测试集，统一贪心解码}
-\begin{tabular}{lrrrrr}\toprule 模型&BLEU-1&BLEU-2&BLEU-4&ROUGE-L&BERTScore\\\midrule
-GRU & 51.234 & 35.473 & 19.276 & 0.492 & 0.754 \\
-GRU+Attention & 65.415 & 52.262 & 34.701 & 0.634 & 0.823 \\
-Transformer & 69.062 & 56.370 & 38.424 & 0.674 & 0.851 \\
+注意力GRU在选定配置下单轮训练耗时为5.51至12.60秒，计时波动限制了架构间的速度比较。
+\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/curves.pdf}\caption{选定学习率的训练/验证NLL及验证BLEU-4，原始逐轮曲线，圆点标最佳检查点}\end{figure}
+Transformer在第3轮已超过基础GRU的最终验证最优，累计训练16.6秒。其最低验证NLL出现在第47轮，此时BLEU为40.82，与第41轮的最优BLEU相差0.94。NLL衡量给定真实前缀的预测，BLEU还受到生成前缀误差累积的影响。
+\subsection{三种子稳定性}
+\begin{table}[H]\centering\caption{最佳验证BLEU-4与样本标准差。三次运行中，Transformer相对注意力GRU的差值为+4.48至+4.57分。}
+\begin{tabular}{lrrrr}\toprule 模型&seed42&seed43&seed44&均值$\pm$标准差\\\midrule
+GRU & 24.96 & 25.83 & 25.35 & $25.38\pm 0.44$ \\
+GRU+Attention & 37.19 & 37.17 & 37.98 & $37.45\pm 0.46$ \\
+Transformer & 41.76 & 41.66 & 42.51 & $41.98\pm 0.47$ \\
 \bottomrule\end{tabular}\end{table}
 \clearpage
-\begin{table}[H]\centering\caption{按源BPE长度分组的测试BLEU-4（不含BOS/EOS）}
-\begin{tabular}{lrrr}\toprule 模型&不超过15&16--25&26及以上\\\midrule
-GRU & 23.22 & 15.56 & 9.55 \\
-GRU+Attention & 39.67 & 30.88 & 18.98 \\
-Transformer & 42.93 & 35.09 & 22.41 \\
+\subsection{解码策略验证与测试}
+\begin{table}[H]\centering\caption{相同检查点的完整验证BLEU-4。B4表示束宽4，括号为$\alpha$}
+\begin{tabular}{lrrrrl}\toprule 模型&贪心&B4(0)&B4(0.6)&B4(1)&验证选定\\\midrule
+GRU & 24.96 & 26.93 & 26.72 & 26.35 & B4, $\alpha=0$ \\
+GRU+Attention & 37.19 & 39.36 & 39.00 & 38.96 & B4, $\alpha=0$ \\
+Transformer & 41.76 & 42.11 & 42.68 & 42.77 & B4, $\alpha=1$ \\
 \bottomrule\end{tabular}\end{table}
-短、中、长组分别有661、294、45条样本。长句上基础GRU降至9.55，注意力GRU为18.98，Transformer为22.41；注意力有助于缓解信息压缩损失，但仍未消除长句困难。各组难度可能不同，且长句样本少，不作显著性推断。
-\subsection{生成实例与梯度}
-以下按测试集原始索引取前两条。完整预测和逐句指标见结果文件。\par
-\noindent\textbf{样例 0}\quad 参考：A man in an orange hat starring at something.\par
-\noindent GRU: A man in a plaid hat is looking at something.\par
-\noindent GRU+Attention: A man with an orange hat, at something at the same.\par
-\noindent Transformer: A man in an orange hat taking something.\par
-\noindent\textbf{样例 1}\quad 参考：A Boston Terrier is running on lush green grass in front of a white fence.\par
-\noindent GRU: A dioton player is running through the snow with a white dog in a white jacket.\par
-\noindent GRU+Attention: A professional diped dog runs through the top of a white fence in front of a white fence.\par
-\noindent Transformer: A body of terrier runs across a white grass field in front of a white fence.\par
-\begin{figure}[H]\centering\includegraphics[width=.95\textwidth]{figures/gradients.pdf}\caption{每轮裁剪前的平均梯度范数；实际更新统一裁剪到1}\end{figure}
-样例0中Transformer保留了帽子颜色，却把“盯着”误译为“拿着”；注意力GRU出现短语重复。样例1中基础GRU丢失犬类和草地，将场景误写成运动员与雪地；Transformer保留白色围栏等信息，仍未准确译出犬种。较高整体分数并不保证逐句正确。
+GRU相对贪心的验证增益为+1.97。GRU+Attention相对贪心的验证增益为+2.17。Transformer相对贪心的验证增益为+1.02。长度惩罚改变短输出的相对优势，不能预先假设越大越好。所有候选及选中规则先冻结，再读取本轮测试预测。
+\begin{table}[H]\centering\caption{原始1,000条测试集：验证选定解码的统一指标}
+\begin{tabular}{lrrrrr}\toprule 模型&BLEU-1&BLEU-2&BLEU-4&ROUGE-L&BERTScore\\\midrule
+GRU & 60.123 & 45.390 & 28.147 & 0.573 & 0.804 \\
+GRU+Attention & 68.649 & 55.652 & 37.423 & 0.665 & 0.851 \\
+Transformer & 72.221 & 60.062 & 42.433 & 0.703 & 0.871 \\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\caption{解码消融：同一模型、同一测试集，时间为生成全部1,000句的同步秒数}
+\begin{tabular}{lrrrr}\toprule 模型&贪心BLEU-4&选定BLEU-4&贪心秒&选定秒\\\midrule
+GRU & 26.02 & 28.15 & 0.33 & 0.83 \\
+GRU+Attention & 36.25 & 37.42 & 0.37 & 0.63 \\
+Transformer & 41.03 & 42.43 & 1.28 & 2.41 \\
+\bottomrule\end{tabular}\end{table}
+选定解码下，注意力GRU相对基础GRU的测试BLEU-4变化+9.28，Transformer相对注意力GRU变化+5.01。统一贪心时Transformer与基础GRU仍相差+15.00，因此架构差异不能完全归因于解码策略。Transformer采用束搜索后提高1.41分，耗时约为贪心的1.89倍。
+\subsection{句级差值的不确定性}
+对同一测试索引做2,000次成对bootstrap（seed=2026），计算逐句F1差值均值的95\%百分位区间。此处估计测试样本的波动，与上页训练种子波动是不同问题。不把它当作BLEU的置信区间。
+\begin{table}[H]\centering\caption{模型F1均值差及95\%区间，正值代表前者更高}
+\begin{tabular}{lll}\toprule 对比&ROUGE-L差值 [区间]&BERTScore差值 [区间]\\\midrule
+注意力GRU - GRU & +0.0917 [+0.0824, +0.1009] & +0.0470 [+0.0423, +0.0519] \\
+Trans. - 注意力GRU & +0.0386 [+0.0313, +0.0459] & +0.0199 [+0.0161, +0.0235] \\
+\bottomrule\end{tabular}\end{table}
+四个差值中有4个区间完全高于零，表明这些差距在句子重采样下较稳定。区间仅针对已训练的模型和当前测试语料。
+\clearpage
+\subsection{长句与具体错误}
+\begin{table}[H]\centering\caption{按源BPE长度分组的测试BLEU-4（不含BOS/EOS）}
+\begin{tabular}{lrrr}\toprule 模型&不超过15（661句）&16--25（294句）&26及以上（45句）\\\midrule
+GRU & 34.60 & 21.97 & 12.11 \\
+GRU+Attention & 41.89 & 34.04 & 22.29 \\
+Transformer & 46.40 & 39.42 & 28.73 \\
+\bottomrule\end{tabular}\end{table}
+与基础GRU相比，加入注意力在短、中、长三组分别带来+7.29、+12.07、+10.18分。中句组收益最大，说明优势没有随句长单调增加。长句组只有45句，且可能包含更多低频词和复杂修饰语，单凭分组结果无法分离这些因素。
+以下固定取测试集原始索引0、1，不按模型输赢挑选。完整1,000条预测和逐句指标保存在结果文件中。\par
+\noindent\textbf{样例 0}\quad 德语：Ein Mann mit einem orangefarbenen Hut, der etwas anstarrt.\par
+\noindent 参考：A man in an orange hat starring at something.\par
+\noindent GRU: A man in an orange hat is examining something.\par
+\noindent GRU+Attention: A man in an orange hat looking at something.\par
+\noindent Transformer: A man in an orange hat looking at something.\par\medskip
+\noindent\textbf{样例 1}\quad 德语：Ein Boston Terrier läuft über saftig-grünes Gras vor einem weißen Zaun.\par
+\noindent 参考：A Boston Terrier is running on lush green grass in front of a white fence.\par
+\noindent GRU: A waterskier is jumping off of the patch of water with a large white horse.\par
+\noindent GRU+Attention: A body perrier runs over shallow green grass in front of a white fence.\par
+\noindent Transformer: A body of terrier is walking across lush green grass in front of a white fence.\par\medskip
+\subsection{搜索能修正哪些错误}
+样例0中，德语anstarrt指“盯着”。参考译文将staring写作starring，评估保留原文。注意力GRU和Transformer都输出looking at，表达了看向某处的动作，但弱化了凝视的强度。基础GRU贪心生成了having a drink，束搜索改为examining something，删去了源句没有的饮水动作。
+
+样例1中，基础GRU虚构了滑水者和白马。注意力GRU保留了草地、围栏和奔跑，却把犬种译成body perrier。Transformer用束搜索恢复了lush green grass和white fence，但把贪心输出中正确的boston terrier改成了body of terrier。此时逐句BERTScore从0.814升至0.895，整句更接近参考译文，犬种却译错了。
+
+如果只看平均分，容易忽略专名的退步。后续可单独统计犬种、颜色和数量的保留率，比较每个候选中这些词是否出现，区分模型没有提出正确译法和搜索排序选错译法两种情况。
+\clearpage
+\subsection{梯度与注意力诊断}
+\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/gradients.pdf}\caption{裁剪前平均梯度范数及触发裁剪的batch比例。裁剪只限制范数上界，并非每步都压到1}\end{figure}
+GRU全程batch触发裁剪比例0.07\%，最大裁剪前范数1.69。GRU+Attention全程batch触发裁剪比例0.10\%，最大裁剪前范数2.83。Transformer全程batch触发裁剪比例0.16\%，最大裁剪前范数2.71。裁剪主要集中在首轮，之后仅偶尔触发。Transformer的平均范数较高，但大多数批次仍未超过阈值1。
+\begin{figure}[H]\centering\includegraphics[width=.95\textwidth]{figures/attention.pdf}\caption{样例0的注意力。纵轴为生成词元，横轴为德语子词，下划线表示词前空格}\end{figure}
+生成man、orange、hat时，权重峰值分别落在Mann（0.690）、orangefarbenen（0.892）与Hut（0.830）上。生成介词in时最高权重只有0.196，分布更分散。生成looking时峰值落在anstarrt的末尾子词rt（0.688）。单向GRU的末尾状态已整合前文，因此不能把rt单独解释为“看”。
+热图按实际生成前缀计算，每行在有效源位置上归一化。关注某个子词并不能保证正确翻译。
 \clearpage
 \section{讨论}
-Transformer与基础GRU的测试BLEU-4分别为38.42和19.28，差值+19.15；注意力GRU相对基础GRU变化+15.42。这些实测差值用于检验并行注意力与固定状态瓶颈，而不能只根据架构名称判断优劣。
-三者BERTScore分别为0.7538、0.8507、0.8227（GRU、Transformer、注意力GRU）。BLEU偏重词面连续片段，语义指标关注上下文表示，因此应结合输出中的遗漏、重复和属性误译解释差异。
+在相同的无长度惩罚束搜索下，注意力GRU只多49,152个参数，测试BLEU-4提高9.28分。样例1中它找回了草地与围栏，符合逐步访问源状态有助于保留场景细节的解释。单靠这种访问仍难保证低频犬种的拼写。
 
-\begin{figure}[H]\centering\includegraphics[width=.95\textwidth]{figures/attention.pdf}\caption{固定测试样例0的GRU注意力热图；纵轴为实际生成词元，横轴为德语BPE词元，下划线表示词前空格}\end{figure}
-热图按生成前缀重新计算，每行在非PAD源位置上归一化；用于展示预测与源位置的关联，不构成因果解释。BPE将词拆成子词，因此单个源词可对应多个高权重位置。
-单种子、单一短句数据集和有限学习率搜索是本实验的主要限制。未进行预训练，也未通过测试集调参；结果不代表更长句、其他语言或更大规模数据上的排序。后续可在保持测试隔离的前提下增加种子、按句长分组评估，并在验证集比较束搜索。
+手写Transformer又提高了5.01分，但这一比较也包含长度惩罚的差异。在统一贪心下，它仍比注意力GRU高4.78分。生成千句时，注意力GRU贪心用时0.37秒，对延迟敏感时有实际价值。若更看重整句质量，则优先选择Transformer。
+\subsection{实现与实验的边界}
+手写Transformer通过参考实现前向及梯度对照，说明相同权重下核心运算符合预期。这不等同于复现原论文的大数据成绩。小模型、共享词表和短描述语料是本实验的具体条件，结论不直接外推到长文或其他语言。
+解码搜索只覆盖4个预设组合。束宽4增加候选，也增加串行生成开销，且不能修复模型本身的词义错误。未实现KV cache，Transformer每步重算目标前缀。测得的生成速度包含此实现选择，不是理论最优速度。
+三种子比单次运行更能揭示波动，但数量仍少。学习率先由seed42选择，重复实验评估的是固定超参数的稳定性，不是完全独立的再次选型。长句组仅45句，样本组成也可能更难，长度分组只能提供关联证据。此前20轮版本的测试结果已被查看。本轮新增配置、种子和解码均依据验证集确定，旧测试分数未进入自动选择，但本轮测试并非从未被观察过的隐藏集合。
 \section{实验总结}
-本实验完成了参数量接近的GRU与Transformer训练、两档学习率对照及统一测试，并实现注意力GRU。提交代码保留训练/验证日志、选择记录与评估结果；数据集和全部模型权重仅在本地保留，不进入提交压缩包。复现按README依次执行数据准备、训练、评估和报告构建。
+在约307万至323万参数范围内完成GRU、注意力GRU和手写Transformer对照。保存12次训练记录、三种子验证、束搜索消融、五项测试指标、长度分析、梯度曲线和注意力热图。用实际性能与速度证据解释架构和搜索代价，并通过独立指标重算、源码身份和无权重复现检查保证结果可核验。
+代码和报告随提交包发布，数据集、分词缓存、评估模型和训练权重均不打包。重新运行按README生成本地权重。历史测量会保留在归档目录，避免误把历史记录当作已训练状态。
 \begin{thebibliography}{9}
-\bibitem{cho} Cho K, et al. Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation. EMNLP, 2014.
-\bibitem{luong} Luong M, et al. Effective Approaches to Attention-based Neural Machine Translation. EMNLP, 2015.
-\bibitem{vaswani} Vaswani A, et al. Attention Is All You Need. NeurIPS, 2017.
-\bibitem{bert} Zhang T, et al. BERTScore: Evaluating Text Generation with BERT. ICLR, 2020.
+\bibitem{luong} Luong T, Pham H, Manning C D. Effective Approaches to Attention-based Neural Machine Translation. EMNLP, 2015. \url{https://aclanthology.org/D15-1166/}
+\bibitem{vaswani} Vaswani A, et al. Attention Is All You Need. NeurIPS, 2017. \url{https://arxiv.org/abs/1706.03762}
+\bibitem{wu} Wu Y, et al. Google's Neural Machine Translation System: Bridging the Gap between Human and Machine Translation. 2016. \url{https://arxiv.org/abs/1609.08144}
+\bibitem{bert} Zhang T, et al. BERTScore: Evaluating Text Generation with BERT. ICLR, 2020. \url{https://arxiv.org/abs/1904.09675}
 \end{thebibliography}
 \end{document}

@@ -5,10 +5,10 @@
     "run_id": "rnn_lr0.001",
     "model_type": "rnn",
     "lr": 0.001,
-    "epochs": 20,
+    "epochs": 60,
     "batch_size": 128,
     "eval_batch_size": 64,
-    "patience": 5,
+    "patience": 10,
     "seed": 42,
     "dropout": 0.2,
     "label_smoothing": 0.1,
@@ -19,15 +19,66 @@
     "teacher_forcing": 1.0,
     "vocab_size": 8000
   },
+  "provenance": {
+    "schema_version": 1,
+    "dataset": {
+      "repository": "bentrevett/multi30k",
+      "revision": "4589883f3d09d4ef6361784e03f0ead219836469",
+      "direction": "de->en",
+      "files": {
+        "train.jsonl": {
+          "sha256": "de8a1bb324fcf14c44b17b2baee60304c9aba9e5f5889da8a955ffffebc71abb",
+          "rows": 29000,
+          "bytes": 4598515
+        },
+        "val.jsonl": {
+          "sha256": "f23e04140ebb001299365cd1d041da54c6cdd970b6eba64b7124242580f05e52",
+          "rows": 1014,
+          "bytes": 163562
+        },
+        "test.jsonl": {
+          "sha256": "0b997c04e05614fdca57c7997bb42822db69b4177d6dc96d80a5a6af8a758588",
+          "rows": 1000,
+          "bytes": 156307
+        }
+      },
+      "tokenizer_sha256": "3a0605d18579097eaccf04a4f1fef19c711426b316611c4a38ec9227400f8443",
+      "vocab_size": 8000,
+      "fit_split": "train only, both languages",
+      "preserve_case": true,
+      "truncation": false,
+      "max_token_lengths": {
+        "train": {
+          "de": 56,
+          "en": 50
+        },
+        "valid": {
+          "de": 50,
+          "en": 45
+        },
+        "test": {
+          "de": 41,
+          "en": 36
+        }
+      }
+    },
+    "vocab_size": 8000,
+    "source_sha256": {
+      "models.py": "1181d97d99686cd81c911b358f5b9cc4ddf8971a8aa9e783d3703858a00fed42",
+      "train.py": "a05665110d3c5ef00602ebce61e80e23a2bab8105cbe1136edeb0665b6b0880c",
+      "data.py": "72686766aa83b5d70a38d1946eee86ca6f80bd27170a416c1b317e89e797a3f5"
+    }
+  },
+  "best_checkpoint_sha256": "696ebea83b7bb8e87439d53258ecf0d6b15e21744417b01eb2629f7df1f5cbbf",
   "parameters": 3074048,
-  "best_epoch": 20,
-  "best_val_bleu4": 19.116161642986263,
-  "best_val_nll": 2.512131021098726,
-  "epochs_completed": 20,
+  "best_epoch": 52,
+  "best_val_bleu4": 24.95892863351215,
+  "best_val_nll": 2.24370044878334,
+  "epochs_completed": 60,
   "early_stopped": false,
-  "training_seconds": 109.57260999991558,
-  "validation_seconds": 8.52859640007955,
-  "total_epoch_seconds": 118.10120639999514,
+  "training_seconds": 322.0306676000182,
+  "validation_seconds": 26.45609580006567,
+  "total_epoch_seconds": 348.4867634000839,
   "timing_note": "GPU-synchronized epoch timing includes training and full validation; excludes checkpoint file writes",
-  "completed_at_utc": "2026-12-13T08:57:49.566453+00:00"
+  "completed_at_utc": "2026-12-19T12:28:18.702690+00:00"
 }

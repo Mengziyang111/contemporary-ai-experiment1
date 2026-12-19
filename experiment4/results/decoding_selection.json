@@ -1,0 +1,142 @@
+{
+  "split": "valid",
+  "count": 1014,
+  "test_used_for_selection": false,
+  "selection": {
+    "rnn": "rnn_lr0.001",
+    "rnn_attention": "rnn_attention_lr0.001",
+    "transformer": "transformer_lr0.001"
+  },
+  "models": {
+    "rnn": {
+      "run": "rnn_lr0.001",
+      "checkpoint_sha256": "696ebea83b7bb8e87439d53258ecf0d6b15e21744417b01eb2629f7df1f5cbbf",
+      "candidates": [
+        {
+          "beam_size": 1,
+          "length_penalty": 0.6,
+          "max_len": 80,
+          "BLEU-4": 24.95892863351215,
+          "generation_seconds": 0.8389142999949399
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 0.0,
+          "max_len": 80,
+          "BLEU-4": 26.92869974446228,
+          "generation_seconds": 1.260934100006125
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 0.6,
+          "max_len": 80,
+          "BLEU-4": 26.715345808836354,
+          "generation_seconds": 1.2170169999881182
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 1.0,
+          "max_len": 80,
+          "BLEU-4": 26.345522662641354,
+          "generation_seconds": 1.1479099999996834
+        }
+      ],
+      "selected": {
+        "beam_size": 4,
+        "length_penalty": 0.0,
+        "max_len": 80,
+        "BLEU-4": 26.92869974446228,
+        "generation_seconds": 1.260934100006125
+      }
+    },
+    "rnn_attention": {
+      "run": "rnn_attention_lr0.001",
+      "checkpoint_sha256": "6a187f630b9dd61e5ab342b2f47747f72c9dba4ac6b0ef22e8f18260f25f5e58",
+      "candidates": [
+        {
+          "beam_size": 1,
+          "length_penalty": 0.6,
+          "max_len": 80,
+          "BLEU-4": 37.18609550000603,
+          "generation_seconds": 0.7799296000011964
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 0.0,
+          "max_len": 80,
+          "BLEU-4": 39.355099783222926,
+          "generation_seconds": 1.27860019999207
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 0.6,
+          "max_len": 80,
+          "BLEU-4": 38.99994411595658,
+          "generation_seconds": 1.2928595999983372
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 1.0,
+          "max_len": 80,
+          "BLEU-4": 38.964681878969444,
+          "generation_seconds": 1.2810538000048837
+        }
+      ],
+      "selected": {
+        "beam_size": 4,
+        "length_penalty": 0.0,
+        "max_len": 80,
+        "BLEU-4": 39.355099783222926,
+        "generation_seconds": 1.27860019999207
+      }
+    },
+    "transformer": {
+      "run": "transformer_lr0.001",
+      "checkpoint_sha256": "424f08951cbb4b796b61382136a2189b1afb5c4e4c75bb1fed9baef4986e9134",
+      "candidates": [
+        {
+          "beam_size": 1,
+          "length_penalty": 0.6,
+          "max_len": 80,
+          "BLEU-4": 41.75821112773245,
+          "generation_seconds": 3.1360113999980967
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 0.0,
+          "max_len": 80,
+          "BLEU-4": 42.10738420453259,
+          "generation_seconds": 3.8731895000091754
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 0.6,
+          "max_len": 80,
+          "BLEU-4": 42.67959060524759,
+          "generation_seconds": 3.775081499989028
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 1.0,
+          "max_len": 80,
+          "BLEU-4": 42.77324323757994,
+          "generation_seconds": 3.792832199993427
+        }
+      ],
+      "selected": {
+        "beam_size": 4,
+        "length_penalty": 1.0,
+        "max_len": 80,
+        "BLEU-4": 42.77324323757994,
+        "generation_seconds": 3.792832199993427
+      }
+    }
+  },
+  "criterion": "highest validation BLEU-4; tie smaller beam then smaller length penalty",
+  "source_sha256": {
+    "models.py": "1181d97d99686cd81c911b358f5b9cc4ddf8971a8aa9e783d3703858a00fed42",
+    "inference.py": "ae2332c0f99488f257735a78b6299fdf3d20f105d8710dd293d025469d5ec81b",
+    "tune_decoding.py": "73e51456d273e5cfd665ccc1ec46ef5630e05033eed7ddcc7a869d4023bb0c39"
+  },
+  "frozen_at_utc": "2026-12-19T14:17:39.612887+00:00"
+}

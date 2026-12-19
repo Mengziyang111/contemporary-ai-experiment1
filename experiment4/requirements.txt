@@ -8,3 +8,4 @@ sacrebleu==2.5.1
 rouge-score==0.1.2
 huggingface-hub==0.36.2
 pypdf==6.10.2
+pandas==3.0.3
