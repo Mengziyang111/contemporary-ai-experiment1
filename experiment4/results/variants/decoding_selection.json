@@ -1,0 +1,100 @@
+{
+  "split": "valid",
+  "count": 1014,
+  "test_used_for_selection": false,
+  "selection": {
+    "bigru_attention": "bigru_attention_lr0.001",
+    "pre_ln": "pre_ln_lr0.001"
+  },
+  "models": {
+    "bigru_attention": {
+      "run": "bigru_attention_lr0.001",
+      "checkpoint_sha256": "0931e3e07da86f4909aeaf25a1cef91e1591e19eb02444c309c7e299bcdf42e3",
+      "candidates": [
+        {
+          "beam_size": 1,
+          "length_penalty": 0.6,
+          "max_len": 80,
+          "BLEU-4": 39.540304539963394,
+          "generation_seconds": 0.55200729999342
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 0.0,
+          "max_len": 80,
+          "BLEU-4": 40.82732958505372,
+          "generation_seconds": 0.754831500002183
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 0.6,
+          "max_len": 80,
+          "BLEU-4": 41.028606567866,
+          "generation_seconds": 0.6660727999988012
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 1.0,
+          "max_len": 80,
+          "BLEU-4": 40.72757783765319,
+          "generation_seconds": 0.6177935000014259
+        }
+      ],
+      "selected": {
+        "beam_size": 4,
+        "length_penalty": 0.6,
+        "max_len": 80,
+        "BLEU-4": 41.028606567866,
+        "generation_seconds": 0.6660727999988012
+      }
+    },
+    "pre_ln": {
+      "run": "pre_ln_lr0.001",
+      "checkpoint_sha256": "a46932e7bbeb3aa40cb8319ae5a199cc624bd13d000c01291dd85c4ef94dc902",
+      "candidates": [
+        {
+          "beam_size": 1,
+          "length_penalty": 0.6,
+          "max_len": 80,
+          "BLEU-4": 40.78714142751413,
+          "generation_seconds": 1.42071429999487
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 0.0,
+          "max_len": 80,
+          "BLEU-4": 41.2215923711676,
+          "generation_seconds": 2.9070875000033993
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 0.6,
+          "max_len": 80,
+          "BLEU-4": 41.60927231817455,
+          "generation_seconds": 2.873012399999425
+        },
+        {
+          "beam_size": 4,
+          "length_penalty": 1.0,
+          "max_len": 80,
+          "BLEU-4": 41.968775935392614,
+          "generation_seconds": 2.8754484999954
+        }
+      ],
+      "selected": {
+        "beam_size": 4,
+        "length_penalty": 1.0,
+        "max_len": 80,
+        "BLEU-4": 41.968775935392614,
+        "generation_seconds": 2.8754484999954
+      }
+    }
+  },
+  "criterion": "highest validation BLEU-4; tie smaller beam then smaller length penalty",
+  "source_sha256": {
+    "models.py": "1181d97d99686cd81c911b358f5b9cc4ddf8971a8aa9e783d3703858a00fed42",
+    "inference.py": "ae2332c0f99488f257735a78b6299fdf3d20f105d8710dd293d025469d5ec81b",
+    "tune_decoding.py": "73e51456d273e5cfd665ccc1ec46ef5630e05033eed7ddcc7a869d4023bb0c39"
+  },
+  "frozen_at_utc": "2026-12-21T11:15:08.152399+00:00"
+}

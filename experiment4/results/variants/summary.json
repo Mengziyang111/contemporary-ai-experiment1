@@ -1,0 +1,423 @@
+{
+  "selection": {
+    "selected_runs": {
+      "bigru_attention": "bigru_attention_lr0.001",
+      "pre_ln": "pre_ln_lr0.001"
+    },
+    "candidates": [
+      {
+        "run_id": "bigru_attention_lr0.001",
+        "model_type": "bigru_attention",
+        "config": {
+          "run_id": "bigru_attention_lr0.001",
+          "model_type": "bigru_attention",
+          "lr": 0.001,
+          "epochs": 60,
+          "batch_size": 128,
+          "eval_batch_size": 64,
+          "patience": 10,
+          "seed": 42,
+          "dropout": 0.2,
+          "label_smoothing": 0.1,
+          "weight_decay": 0.0001,
+          "clip_norm": 1.0,
+          "max_len": 80,
+          "scheduler": "cosine, eta_min=0.1*initial_lr",
+          "teacher_forcing": 1.0,
+          "vocab_size": 8000
+        },
+        "provenance": {
+          "schema_version": 1,
+          "dataset": {
+            "repository": "bentrevett/multi30k",
+            "revision": "4589883f3d09d4ef6361784e03f0ead219836469",
+            "direction": "de->en",
+            "files": {
+              "train.jsonl": {
+                "sha256": "de8a1bb324fcf14c44b17b2baee60304c9aba9e5f5889da8a955ffffebc71abb",
+                "rows": 29000,
+                "bytes": 4598515
+              },
+              "val.jsonl": {
+                "sha256": "f23e04140ebb001299365cd1d041da54c6cdd970b6eba64b7124242580f05e52",
+                "rows": 1014,
+                "bytes": 163562
+              },
+              "test.jsonl": {
+                "sha256": "0b997c04e05614fdca57c7997bb42822db69b4177d6dc96d80a5a6af8a758588",
+                "rows": 1000,
+                "bytes": 156307
+              }
+            },
+            "tokenizer_sha256": "3a0605d18579097eaccf04a4f1fef19c711426b316611c4a38ec9227400f8443",
+            "vocab_size": 8000,
+            "fit_split": "train only, both languages",
+            "preserve_case": true,
+            "truncation": false,
+            "max_token_lengths": {
+              "train": {
+                "de": 56,
+                "en": 50
+              },
+              "valid": {
+                "de": 50,
+                "en": 45
+              },
+              "test": {
+                "de": 41,
+                "en": 36
+              }
+            }
+          },
+          "vocab_size": 8000,
+          "source_sha256": {
+            "models.py": "1181d97d99686cd81c911b358f5b9cc4ddf8971a8aa9e783d3703858a00fed42",
+            "train.py": "a05665110d3c5ef00602ebce61e80e23a2bab8105cbe1136edeb0665b6b0880c",
+            "data.py": "72686766aa83b5d70a38d1946eee86ca6f80bd27170a416c1b317e89e797a3f5",
+            "variants.py": "dcce9046dfbc2590af1a7353c70396b4d49f2a8537c60bf8222c5c9a1ce9d52f",
+            "train_variants.py": "9ca52b0485bde9858ff3d6222b048f158664a335dbbecb231bdc89d63aa4ed0f"
+          }
+        },
+        "best_checkpoint_sha256": "0931e3e07da86f4909aeaf25a1cef91e1591e19eb02444c309c7e299bcdf42e3",
+        "parameters": 2926592,
+        "best_epoch": 29,
+        "best_val_bleu4": 39.540304539963394,
+        "best_val_nll": 1.7335115352557724,
+        "epochs_completed": 39,
+        "early_stopped": true,
+        "training_seconds": 282.93766600004165,
+        "validation_seconds": 21.699198400019668,
+        "total_epoch_seconds": 304.6368644000613,
+        "timing_note": "GPU-synchronized epoch timing includes training and full validation; excludes checkpoint file writes",
+        "completed_at_utc": "2026-12-21T11:09:31.511110+00:00"
+      },
+      {
+        "run_id": "pre_ln_lr0.001",
+        "model_type": "pre_ln",
+        "config": {
+          "run_id": "pre_ln_lr0.001",
+          "model_type": "pre_ln",
+          "lr": 0.001,
+          "epochs": 60,
+          "batch_size": 128,
+          "eval_batch_size": 64,
+          "patience": 10,
+          "seed": 42,
+          "dropout": 0.2,
+          "label_smoothing": 0.1,
+          "weight_decay": 0.0001,
+          "clip_norm": 1.0,
+          "max_len": 80,
+          "scheduler": "cosine, eta_min=0.1*initial_lr",
+          "teacher_forcing": 1.0,
+          "vocab_size": 8000
+        },
+        "provenance": {
+          "schema_version": 1,
+          "dataset": {
+            "repository": "bentrevett/multi30k",
+            "revision": "4589883f3d09d4ef6361784e03f0ead219836469",
+            "direction": "de->en",
+            "files": {
+              "train.jsonl": {
+                "sha256": "de8a1bb324fcf14c44b17b2baee60304c9aba9e5f5889da8a955ffffebc71abb",
+                "rows": 29000,
+                "bytes": 4598515
+              },
+              "val.jsonl": {
+                "sha256": "f23e04140ebb001299365cd1d041da54c6cdd970b6eba64b7124242580f05e52",
+                "rows": 1014,
+                "bytes": 163562
+              },
+              "test.jsonl": {
+                "sha256": "0b997c04e05614fdca57c7997bb42822db69b4177d6dc96d80a5a6af8a758588",
+                "rows": 1000,
+                "bytes": 156307
+              }
+            },
+            "tokenizer_sha256": "3a0605d18579097eaccf04a4f1fef19c711426b316611c4a38ec9227400f8443",
+            "vocab_size": 8000,
+            "fit_split": "train only, both languages",
+            "preserve_case": true,
+            "truncation": false,
+            "max_token_lengths": {
+              "train": {
+                "de": 56,
+                "en": 50
+              },
+              "valid": {
+                "de": 50,
+                "en": 45
+              },
+              "test": {
+                "de": 41,
+                "en": 36
+              }
+            }
+          },
+          "vocab_size": 8000,
+          "source_sha256": {
+            "models.py": "1181d97d99686cd81c911b358f5b9cc4ddf8971a8aa9e783d3703858a00fed42",
+            "train.py": "a05665110d3c5ef00602ebce61e80e23a2bab8105cbe1136edeb0665b6b0880c",
+            "data.py": "72686766aa83b5d70a38d1946eee86ca6f80bd27170a416c1b317e89e797a3f5",
+            "variants.py": "dcce9046dfbc2590af1a7353c70396b4d49f2a8537c60bf8222c5c9a1ce9d52f",
+            "train_variants.py": "9ca52b0485bde9858ff3d6222b048f158664a335dbbecb231bdc89d63aa4ed0f"
+          }
+        },
+        "best_checkpoint_sha256": "a46932e7bbeb3aa40cb8319ae5a199cc624bd13d000c01291dd85c4ef94dc902",
+        "parameters": 3227200,
+        "best_epoch": 23,
+        "best_val_bleu4": 40.78714142751413,
+        "best_val_nll": 1.6347868123631568,
+        "epochs_completed": 33,
+        "early_stopped": true,
+        "training_seconds": 214.4185636000184,
+        "validation_seconds": 73.71560109998973,
+        "total_epoch_seconds": 288.1341647000081,
+        "timing_note": "GPU-synchronized epoch timing includes training and full validation; excludes checkpoint file writes",
+        "completed_at_utc": "2026-12-21T11:14:22.224070+00:00"
+      }
+    ],
+    "test_used_for_selection": false,
+    "criterion": "highest full validation greedy BLEU-4; then lower validation token NLL; then run_id",
+    "frozen_at_utc": "2026-12-21T11:14:22.237966+00:00"
+  },
+  "decoding_selection": {
+    "split": "valid",
+    "count": 1014,
+    "test_used_for_selection": false,
+    "selection": {
+      "bigru_attention": "bigru_attention_lr0.001",
+      "pre_ln": "pre_ln_lr0.001"
+    },
+    "models": {
+      "bigru_attention": {
+        "run": "bigru_attention_lr0.001",
+        "checkpoint_sha256": "0931e3e07da86f4909aeaf25a1cef91e1591e19eb02444c309c7e299bcdf42e3",
+        "candidates": [
+          {
+            "beam_size": 1,
+            "length_penalty": 0.6,
+            "max_len": 80,
+            "BLEU-4": 39.540304539963394,
+            "generation_seconds": 0.55200729999342
+          },
+          {
+            "beam_size": 4,
+            "length_penalty": 0.0,
+            "max_len": 80,
+            "BLEU-4": 40.82732958505372,
+            "generation_seconds": 0.754831500002183
+          },
+          {
+            "beam_size": 4,
+            "length_penalty": 0.6,
+            "max_len": 80,
+            "BLEU-4": 41.028606567866,
+            "generation_seconds": 0.6660727999988012
+          },
+          {
+            "beam_size": 4,
+            "length_penalty": 1.0,
+            "max_len": 80,
+            "BLEU-4": 40.72757783765319,
+            "generation_seconds": 0.6177935000014259
+          }
+        ],
+        "selected": {
+          "beam_size": 4,
+          "length_penalty": 0.6,
+          "max_len": 80,
+          "BLEU-4": 41.028606567866,
+          "generation_seconds": 0.6660727999988012
+        }
+      },
+      "pre_ln": {
+        "run": "pre_ln_lr0.001",
+        "checkpoint_sha256": "a46932e7bbeb3aa40cb8319ae5a199cc624bd13d000c01291dd85c4ef94dc902",
+        "candidates": [
+          {
+            "beam_size": 1,
+            "length_penalty": 0.6,
+            "max_len": 80,
+            "BLEU-4": 40.78714142751413,
+            "generation_seconds": 1.42071429999487
+          },
+          {
+            "beam_size": 4,
+            "length_penalty": 0.0,
+            "max_len": 80,
+            "BLEU-4": 41.2215923711676,
+            "generation_seconds": 2.9070875000033993
+          },
+          {
+            "beam_size": 4,
+            "length_penalty": 0.6,
+            "max_len": 80,
+            "BLEU-4": 41.60927231817455,
+            "generation_seconds": 2.873012399999425
+          },
+          {
+            "beam_size": 4,
+            "length_penalty": 1.0,
+            "max_len": 80,
+            "BLEU-4": 41.968775935392614,
+            "generation_seconds": 2.8754484999954
+          }
+        ],
+        "selected": {
+          "beam_size": 4,
+          "length_penalty": 1.0,
+          "max_len": 80,
+          "BLEU-4": 41.968775935392614,
+          "generation_seconds": 2.8754484999954
+        }
+      }
+    },
+    "criterion": "highest validation BLEU-4; tie smaller beam then smaller length penalty",
+    "source_sha256": {
+      "models.py": "1181d97d99686cd81c911b358f5b9cc4ddf8971a8aa9e783d3703858a00fed42",
+      "inference.py": "ae2332c0f99488f257735a78b6299fdf3d20f105d8710dd293d025469d5ec81b",
+      "tune_decoding.py": "73e51456d273e5cfd665ccc1ec46ef5630e05033eed7ddcc7a869d4023bb0c39"
+    },
+    "frozen_at_utc": "2026-12-21T11:15:08.152399+00:00"
+  },
+  "models": {
+    "bigru_attention": {
+      "run": "bigru_attention_lr0.001",
+      "parameters": 2926592,
+      "epoch": 29,
+      "decoding": {
+        "beam_size": 4,
+        "length_penalty": 0.6,
+        "max_len": 80
+      },
+      "metrics": {
+        "BLEU-1": 70.34612236341842,
+        "BLEU-2": 57.84744389524922,
+        "BLEU-4": 40.11896297927606,
+        "ROUGE-L": 0.6868338936397812,
+        "test_generation_seconds": 0.6513543000037316,
+        "BERTScore": 0.8626201152801514
+      },
+      "length_groups": {
+        "short": {
+          "count": 661,
+          "source_BPE_range": [
+            0,
+            15
+          ],
+          "BLEU-4": 44.287567751199184
+        },
+        "medium": {
+          "count": 294,
+          "source_BPE_range": [
+            16,
+            25
+          ],
+          "BLEU-4": 37.06902052031208
+        },
+        "long": {
+          "count": 45,
+          "source_BPE_range": [
+            26,
+            999
+          ],
+          "BLEU-4": 25.24768245651399
+        }
+      },
+      "greedy_metrics": {
+        "BLEU-1": 69.99446047188366,
+        "BLEU-2": 57.341638527428174,
+        "BLEU-4": 39.54777327936833,
+        "ROUGE-L": 0.6787799343412808,
+        "test_generation_seconds": 0.411767100013094,
+        "BERTScore": 0.8526101112365723
+      },
+      "bertscore_hash": "microsoft/deberta-large-mnli_L18_no-idf_version=0.3.12(hug_trans=4.57.3)"
+    },
+    "pre_ln": {
+      "run": "pre_ln_lr0.001",
+      "parameters": 3227200,
+      "epoch": 23,
+      "decoding": {
+        "beam_size": 4,
+        "length_penalty": 1.0,
+        "max_len": 80
+      },
+      "metrics": {
+        "BLEU-1": 71.06672845908038,
+        "BLEU-2": 58.718342174409976,
+        "BLEU-4": 41.15481536423829,
+        "ROUGE-L": 0.6930718196253579,
+        "test_generation_seconds": 2.2584903000097256,
+        "BERTScore": 0.8633450865745544
+      },
+      "length_groups": {
+        "short": {
+          "count": 661,
+          "source_BPE_range": [
+            0,
+            15
+          ],
+          "BLEU-4": 45.8764407889768
+        },
+        "medium": {
+          "count": 294,
+          "source_BPE_range": [
+            16,
+            25
+          ],
+          "BLEU-4": 37.40107820149596
+        },
+        "long": {
+          "count": 45,
+          "source_BPE_range": [
+            26,
+            999
+          ],
+          "BLEU-4": 25.191857802143073
+        }
+      },
+      "greedy_metrics": {
+        "BLEU-1": 70.42396239994322,
+        "BLEU-2": 57.92459501676403,
+        "BLEU-4": 40.194333693109215,
+        "ROUGE-L": 0.684978561255504,
+        "test_generation_seconds": 1.2480181999999331,
+        "BERTScore": 0.857776939868927
+      },
+      "bertscore_hash": "microsoft/deberta-large-mnli_L18_no-idf_version=0.3.12(hug_trans=4.57.3)"
+    }
+  },
+  "metric_protocol": {
+    "BLEU": "case-sensitive corpus BLEU; tokenizer13a; exponential smoothing; max order1/2/4; scale0-100",
+    "ROUGE-L": "mean sentence F1; rouge_score default no stemming; scale0-1",
+    "BERTScore": "microsoft/deberta-large-mnli; default layer18; idf=False; rescale=False; slow tokenizer; FP32; mean F1",
+    "decoding": "FP32; validation-selected beam/length penalty; max80; EOS termination; greedy control reported"
+  },
+  "evaluation_source_sha256": {
+    "evaluate.py": "0dd095006a8f003ed5e19b9fabd96d2189792afbaad0bc98fbe7de9be87f5110",
+    "inference.py": "ae2332c0f99488f257735a78b6299fdf3d20f105d8710dd293d025469d5ec81b",
+    "evaluate_variants.py": "c5a644bb1e2daad6e5fbb46ea85e9975ac8fba2de80141d0355f63b14d9bb9d6",
+    "variants.py": "dcce9046dfbc2590af1a7353c70396b4d49f2a8537c60bf8222c5c9a1ce9d52f"
+  },
+  "paired_bootstrap": {
+    "resamples": 2000,
+    "seed": 2026,
+    "unit": "paired test sentence",
+    "interval": "95% percentile",
+    "comparisons": {}
+  },
+  "evaluation_model": {
+    "repository": "microsoft/deberta-large-mnli",
+    "revision": "7296194b9009373def4f7c5dad292651e4b5cf4e",
+    "sha256": "3abd875c9e6dd137a689a1fa1a433f0c2d6bc7462afc42a0095878f88f23be87"
+  },
+  "evaluated_at_utc": "2026-12-21T11:15:31.952068+00:00",
+  "controls": {
+    "bigru_attention": "rnn_attention",
+    "pre_ln": "transformer"
+  },
+  "primary_comparison": "seed 42, lr 0.001, matched greedy FP32"
+}

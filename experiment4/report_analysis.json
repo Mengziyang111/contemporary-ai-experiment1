@@ -13,6 +13,5 @@
       "A body of terrier is walking across lush green grass in front of a white fence."
     ]
   },
-  "EXAMPLE_DISCUSSION": "\\subsection{搜索能修正哪些错误}\n样例0中，德语anstarrt指“盯着”。参考译文将staring写作starring，评估保留原文。注意力GRU和Transformer都输出looking at，表达了看向某处的动作，但弱化了凝视的强度。基础GRU贪心生成了having a drink，束搜索改为examining something，删去了源句没有的饮水动作。\n\n样例1中，基础GRU虚构了滑水者和白马。注意力GRU保留了草地、围栏和奔跑，却把犬种译成body perrier。Transformer用束搜索恢复了lush green grass和white fence，但把贪心输出中正确的boston terrier改成了body of terrier。此时逐句BERTScore从0.814升至0.895，整句更接近参考译文，犬种却译错了。\n\n如果只看平均分，容易忽略专名的退步。后续可单独统计犬种、颜色和数量的保留率，比较每个候选中这些词是否出现，区分模型没有提出正确译法和搜索排序选错译法两种情况。",
-  "ATTENTION_DISCUSSION": "生成man、orange、hat时，权重峰值分别落在Mann（0.690）、orangefarbenen（0.892）与Hut（0.830）上。生成介词in时最高权重只有0.196，分布更分散。生成looking时峰值落在anstarrt的末尾子词rt（0.688）。单向GRU的末尾状态已整合前文，因此不能把rt单独解释为“看”。"
+  "greedy_case_1": "A boston terrier is walking across a white and green fence."
 }

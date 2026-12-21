@@ -6,6 +6,7 @@ import numpy as np
 from sacrebleu.metrics import BLEU
 from rouge_score.rouge_scorer import RougeScorer
 from data import load_bundle
+from analyze_results import compute, CONTROLS, PRIMARY
 ROOT=Path(__file__).resolve().parent
 
 
@@ -39,27 +40,9 @@ def verify_training(folder, metadata):
     return selection
 
 
-def main(argv=None):
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--results-dir',type=Path,default=ROOT/'results')
-    parser.add_argument('--data-dir',type=Path,default=ROOT/'data')
-    args=parser.parse_args(argv); results=args.results_dir
-    bundle=load_bundle(args.data_dir)
-    assert [len(bundle[s]) for s in ['train','valid','test']]==[29000,1014,1000]
-    selection=verify_training(results,bundle['metadata']); summary=read(results/'summary.json')
-    assert summary['selection']==selection
-    stability=read(results/'seed_stability.json')
-    assert stability['seeds']==[42,43,44] and stability['primary_test_seed']==42
-    assert not stability['test_used_for_selection']
-    for kind,item in stability['models'].items():
-        values=[]
-        for row in item['runs']:
-            selected=selection if row['seed']==42 else verify_training(results/'replicates'/f"seed{row['seed']}"/kind,bundle['metadata'])
-            candidate=next(c for c in selected['candidates'] if c['run_id']==selected['selected_runs'][kind])
-            assert candidate['config']['seed']==row['seed'] and candidate['config']['lr']==item['lr']
-            assert candidate['best_val_bleu4']==row['BLEU-4'] and candidate['best_epoch']==row['best_epoch']
-            values.append(row['BLEU-4'])
-        assert abs(np.mean(values)-item['mean'])<1e-10 and abs(np.std(values,ddof=1)-item['sample_std'])<1e-10
+def verify_evaluation(results, bundle, selection, summary):
+    assert set(summary['models'])==set(selection['selected_runs'])
+    assert summary['evaluation_model']['sha256']=='3abd875c9e6dd137a689a1fa1a433f0c2d6bc7462afc42a0095878f88f23be87'
     decoding=read(results/'decoding_selection.json')
     assert decoding==summary['decoding_selection'] and not decoding['test_used_for_selection']
     assert decoding['split']=='valid' and decoding['count']==1014 and decoding['selection']==selection['selected_runs']
@@ -75,6 +58,8 @@ def main(argv=None):
         assert best==frozen['selected']
         assert item['decoding']=={key:best[key] for key in ['beam_size','length_penalty','max_len']}
         run=next(c for c in selection['candidates'] if c['run_id']==item['run'])
+        assert item['parameters']==run['parameters'] and item['epoch']==run['best_epoch']
+        assert abs(frozen['candidates'][0]['BLEU-4']-run['best_val_bleu4']) < 1e-6
         assert frozen['checkpoint_sha256']==run['best_checkpoint_sha256']
         variants=[('', 'metrics'), ('_greedy','greedy_metrics')]
         for suffix,key in variants:
@@ -103,15 +88,61 @@ def main(argv=None):
             delta=np.array([r[key] for r in selected_rows[better]])-np.array([r[key] for r in selected_rows[control]])
             lo,hi=np.quantile(delta[indices].mean(1),[.025,.975])
             assert np.allclose([delta.mean(),lo,hi],[reported['mean_difference'],reported['lower'],reported['upper']])
+
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--results-dir',type=Path,default=ROOT/'results')
+    parser.add_argument('--data-dir',type=Path,default=ROOT/'data')
+    args=parser.parse_args(argv); results=args.results_dir
+    bundle=load_bundle(args.data_dir)
+    assert [len(bundle[s]) for s in ['train','valid','test']]==[29000,1014,1000]
+    selection=verify_training(results,bundle['metadata']); summary=read(results/'summary.json')
+    assert summary['selection']==selection
+    stability=read(results/'seed_stability.json')
+    assert stability['seeds']==[42,43,44] and stability['primary_test_seed']==42
+    assert not stability['test_used_for_selection']
+    for kind,item in stability['models'].items():
+        values=[]
+        for row in item['runs']:
+            selected=selection if row['seed']==42 else verify_training(results/'replicates'/f"seed{row['seed']}"/kind,bundle['metadata'])
+            candidate=next(c for c in selected['candidates'] if c['run_id']==selected['selected_runs'][kind])
+            assert candidate['config']['seed']==row['seed'] and candidate['config']['lr']==item['lr']
+            assert candidate['best_val_bleu4']==row['BLEU-4'] and candidate['best_epoch']==row['best_epoch']
+            values.append(row['BLEU-4'])
+        assert abs(np.mean(values)-item['mean'])<1e-10 and abs(np.std(values,ddof=1)-item['sample_std'])<1e-10
+    assert set(stability['models'])==set(PRIMARY)
+    assert len(selection['candidates'])==6
+    assert {(row['model_type'],row['config']['lr']) for row in selection['candidates']}=={
+        (kind,lr) for kind in PRIMARY for lr in (.001,.0005)}
+    for kind,item in stability['models'].items():
+        assert [r['seed'] for r in item['runs']]==[42,43,44]
+    verify_evaluation(results, bundle, selection, summary)
+    folder=results/'variants'
+    variants=verify_training(folder,bundle['metadata'])
+    report=read(folder/'summary.json')
+    assert report['controls']==CONTROLS and report['selection']==variants
+    assert report['evaluation_model']==summary['evaluation_model']
+    assert set(variants['selected_runs'])==set(CONTROLS) and len(variants['candidates'])==2
+    for row in variants['candidates']:
+        ctrl=CONTROLS[row['model_type']]
+        base=next(c for c in selection['candidates'] if c['model_type']==ctrl and c['config']['lr']==.001)
+        for k,v in base['config'].items():
+            if k not in ('run_id','model_type'):
+                assert row['config'][k]==v, (ctrl,k)
+        assert row['parameters']=={'bigru_attention':2926592,'pre_ln':3227200}[row['model_type']]
+    verify_evaluation(folder, bundle, variants, report)
+    assert read(results/'analysis.json')==compute(results,args.data_dir)
     output={'passed':True,'checks':['training and evaluation source hashes','official splits and train-only tokenizer',
-        'all 12 training histories and optional checkpoint hashes','validation-only LR/checkpoint/decoding winners',
+        'all 14 training histories and optional checkpoint hashes','validation-only LR/checkpoint/decoding winners',
         'three-seed validation mean and sample SD','1000 ordered predictions for selected and greedy decoding',
-        'independent BLEU and ROUGE recomputation','BERTScore average F1','length groups and paired sentence bootstrap']}
+        'independent BLEU and ROUGE recomputation','BERTScore average F1','length groups and paired sentence bootstrap',
+        'matched ablations, paired corpus BLEU, word frequency and time budgets']}
     output['verified_artifacts']={p.relative_to(results).as_posix():sha(p) for p in sorted(results.rglob('*'))
         if p.is_file() and p.suffix in ['.json','.csv'] and p.name not in ['verification.json','validation_predictions.json']
         and 'record_archive' not in p.parts}
     (results/'verification.json').write_text(json.dumps(output,indent=2),encoding='utf-8')
-    print(json.dumps(output))
+    print('PASS:', ', '.join(output['checks']))
 
 
 if __name__=='__main__': main()

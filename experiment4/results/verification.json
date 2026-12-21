@@ -3,15 +3,17 @@
   "checks": [
     "training and evaluation source hashes",
     "official splits and train-only tokenizer",
-    "all 12 training histories and optional checkpoint hashes",
+    "all 14 training histories and optional checkpoint hashes",
     "validation-only LR/checkpoint/decoding winners",
     "three-seed validation mean and sample SD",
     "1000 ordered predictions for selected and greedy decoding",
     "independent BLEU and ROUGE recomputation",
     "BERTScore average F1",
-    "length groups and paired sentence bootstrap"
+    "length groups and paired sentence bootstrap",
+    "matched ablations, paired corpus BLEU, word frequency and time budgets"
   ],
   "verified_artifacts": {
+    "analysis.json": "1cb443e147e8d1a18711c3fc9ad565a2dec045e93b28056fb4ecea2845df88b6",
     "decoding_selection.json": "a0e99cd8d5e9ef9cf06c8eda23bbdc46d56b3500a27ba444f9b0c34c121fadc5",
     "environment.json": "cbfe3441ce6ddea3da6a76024abf9ab5ab3aec294aee34a048e602b0ca107e5b",
     "replicates/seed43/rnn/environment.json": "c8f3a5294b42356f2a3e072a8cd3483cfe1f8747a72bf3e1f5b2776a59dc13d4",
@@ -71,6 +73,21 @@
     "summary.json": "1017a387a1eb0279d18d19bc475e3a6b428bcae819e8b79adf6500b7fd6e3877",
     "summary_lexical.json": "077808453971c031862f4a83c1233d04bd1f0fb6dd60047196639ec455fcb01c",
     "transformer_greedy_test_predictions.json": "71b3f0905e2c156e6454b3c7154e5d8a4ce263300c2e20a5f623c3aa9a43c997",
-    "transformer_test_predictions.json": "42842dee4bd5fb2f02680b707885fc44e8654e295f743fa2d9921a186fbd5524"
+    "transformer_test_predictions.json": "42842dee4bd5fb2f02680b707885fc44e8654e295f743fa2d9921a186fbd5524",
+    "variants/bigru_attention_greedy_test_predictions.json": "af120c0ca8d6cdfe21f2c2a6b2d3191d9ef31633c972772aabe3cd472ab26f9d",
+    "variants/bigru_attention_test_predictions.json": "1798a15f6ed55dca6adc26cbced96e61ac28ce934c2c11932169daf8e2aea388",
+    "variants/decoding_selection.json": "da53a653b442d7e67c594018f2641ef66217d684018b568b624c8ba16b400fc6",
+    "variants/environment.json": "615c0caa8a7115e9f70e15ab707a3b8c5b132606058dfcf2cbc4d98c3347f324",
+    "variants/pre_ln_greedy_test_predictions.json": "6d3556b8954698005c0494bd9ab1c0651e237290f9344afee5f604b66a0de391",
+    "variants/pre_ln_test_predictions.json": "04d76dab398c876c6aac179f086cb1ecff778158299335d8f9126d811e447c82",
+    "variants/runs/bigru_attention_lr0.001/history.csv": "23f31639c54cb47e71ee39ab49caac8affdf91ca794440769e9229b0ae15c7bf",
+    "variants/runs/bigru_attention_lr0.001/metrics.json": "9907d9cf67585f21dbbfb88b75f5712d5812d5477846934061d342f5a1f32092",
+    "variants/runs/bigru_attention_lr0.001/provenance.json": "7670ab40555eeafb3406c9de926193fe9345579a9d81cb75e3f696e6f35845cb",
+    "variants/runs/pre_ln_lr0.001/history.csv": "659c1189debc00d2581f638777f7a9490368af2590de428eb9c8a9b3186234c6",
+    "variants/runs/pre_ln_lr0.001/metrics.json": "194d9267dcc58184a2649f85658dc135a48fcd5504d735cafca92598a7ad993f",
+    "variants/runs/pre_ln_lr0.001/provenance.json": "7670ab40555eeafb3406c9de926193fe9345579a9d81cb75e3f696e6f35845cb",
+    "variants/selection.json": "40cc105657094d1dd8ce76580a17ea2d8a406c6c05bd294b847a469913bbcbb0",
+    "variants/summary.json": "4a51816af66f58674990cd8224add9fc8842154e2f398ba3f6168014900b0597",
+    "variants/summary_lexical.json": "7fc54b507af2066839b6e26a7d93588af9ffb49bb5e4570efc7fd6847b7c0441"
   }
 }

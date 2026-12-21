@@ -8,10 +8,22 @@ import numpy as np
 import torch
 from data import load_bundle, decode
 from models import build_model, BOS, EOS
+from analyze_results import PRIMARY, ORDER
+
 ROOT=Path(__file__).resolve().parent
-ORDER=['rnn','rnn_attention','transformer']
-NAMES={'rnn':'GRU','rnn_attention':'GRU+Attention','transformer':'Transformer'}
-COLORS={'rnn':'#c0523f','rnn_attention':'#39836b','transformer':'#3267ad'}
+NAMES=dict(zip(ORDER, ['GRU','GRU+Attn','Post-LN','BiGRU+Attn','Pre-LN']))
+COLORS=dict(zip(ORDER, ['#ba4a30','#178069','#265bad','#9c4292','#ba7915']))
+
+
+def variant_conclusion(paired):
+    changes=[paired['architecture_'+k]['delta'] for k in ('bigru_attention','pre_ln')]
+    def interpret(key):
+        ci=paired['architecture_'+key]
+        if ci['lower']>0: return '区间完全高于零'
+        if ci['upper']<0: return '区间完全低于零'
+        return '区间包含零，差异方向尚不确定'
+    return (f"固定贪心解码，双向编码相对单向注意力GRU为{changes[0]:+.2f}分，{interpret('bigru_attention')}。"
+            f"Pre-LN相对Post-LN为{changes[1]:+.2f}分，{interpret('pre_ln')}。")
 
 
 def read(path): return json.loads(path.read_text(encoding='utf-8'))
@@ -20,11 +32,42 @@ def esc(s):
 def table(rows): return '\n'.join(' & '.join(map(str,row))+r' \\' for row in rows)
 
 
+def budget_table(timing, chosen):
+    """A short wall-clock budget may end before the first validation pass."""
+    def score(x):
+        return '--' if x is None else f"{x:.2f}"
+    def by_model(fn):
+        return table([[NAMES[k]]+fn(k) for k in ORDER])
+    fill={}
+    fill['TIME_ROWS']=by_model(lambda k:[score(timing[k]["budget_seconds"][str(sec)]["best"])
+                                         for sec in (60,120,180,240)]+[f"{timing[k]['first_20_best']:.2f}"])
+    a,b=timing['rnn_attention']['epoch_seconds_range']
+    at120=[timing[k]['budget_seconds']['120']['best'] for k in ORDER]
+    stopped=[k for k in ORDER if timing[k]['budget_seconds']['240']['finished_early']]
+    note='、'.join(NAMES[k] for k in stopped)+'在240秒前停止，沿用已得最优值。' if stopped else ''
+    if any(timing[k]['budget_seconds']['60']['best'] is None for k in ORDER):
+        note+="表中--表示预算内未完成首轮。"
+    comparisons=[]
+    for i,j,label in [(3,1,'双向与单向注意力GRU'),(4,2,'Pre-LN与Post-LN')]:
+        if at120[i] is not None and at120[j] is not None:
+            comparisons.append(f"{label}相差{at120[i]-at120[j]:+.2f}分")
+    sentence='120秒内，'+'，'.join(comparisons)+'。' if comparisons else ''
+    fill['TIME_TEXT']=(note+"表2统一取学习率0.001。"+sentence+
+                       "延长观察至全程，GRU、单向注意力GRU与Post-LN的最佳验证值分别提高"
+                       + '、'.join(f"{timing[k]['final_best']-timing[k]['first_20_best']:.2f}" for k in PRIMARY)
+                       +f"分。前20轮沿用60轮调度。单向注意力GRU每轮耗时在{a:.2f}至{b:.2f}秒间波动，速度比较受当时负载等因素影响。")
+    if None not in (at120[4], at120[2]) and abs(at120[4]-at120[2])<.1 and timing['pre_ln']['final_best']<timing['transformer']['final_best'] and chosen['pre_ln']['best_epoch']<chosen['transformer']['best_epoch']:
+        fill['TIME_TEXT']+=("两种Transformer早期表现接近。"
+            "Pre-LN更早达到自身峰值，"
+            "Post-LN在后续轮次仍有提升，短时排名不足以判断最终表现。")
+    return fill
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--results-dir',type=Path,default=ROOT/'results')
     parser.add_argument('--data-dir',type=Path,default=ROOT/'data')
-    parser.add_argument('--output-dir',type=Path,default=ROOT.parent/'output'/'experiment4')
+    parser.add_argument('--output-dir',type=Path,default=ROOT.parent/'output'/'experiment4'/'expanded')
     args=parser.parse_args(argv); results=args.results_dir; out=args.output_dir
     verification=read(results/'verification.json')
     assert verification['passed'], 'Run independent verification first'
@@ -32,23 +75,32 @@ def main(argv=None):
         assert hashlib.sha256((results/name).read_bytes()).hexdigest()==digest, 'Results changed; verify again: '+name
     out.mkdir(parents=True,exist_ok=True); figdir=out/'figures'; figdir.mkdir(exist_ok=True)
     shutil.copyfile(ROOT/'TeXGyreTermes.fontspec',out/'TeXGyreTermes.fontspec')
-    summary=read(results/'summary.json'); models=summary['models']; candidates=summary['selection']['candidates']
+    models, candidates, decoding, histories = {}, [], {}, {}
+    for folder in [results, results/'variants']:
+        summary=read(folder/'summary.json')
+        models.update(summary['models'])
+        candidates.extend(summary['selection']['candidates'])
+        decoding.update(summary['decoding_selection']['models'])
+        for k,item in summary['models'].items():
+            with (folder/'runs'/item['run']/'history.csv').open(encoding='utf8') as f:
+                histories[k]=[{key:float(value) for key,value in row.items()} for row in csv.DictReader(f)]
     chosen={k:next(c for c in candidates if c['run_id']==models[k]['run']) for k in ORDER}
-    histories={k:[{key:float(value) for key,value in row.items()} for row in csv.DictReader((results/'runs'/models[k]['run']/'history.csv').open())] for k in ORDER}
     plt.rcParams.update({'font.size':9,'axes.spines.top':False,'axes.spines.right':False})
-    fig,axes=plt.subplots(1,2,figsize=(7.35,2.42))
-    figg,axg=plt.subplots(1,2,figsize=(7.35,2.3))
+    fig,axes=plt.subplots(1,2,figsize=(7.35,2.54))
+    figg,axg=plt.subplots(1,2,figsize=(7.35,2.18))
     for kind in ORDER:
         rows=histories[kind]; epochs=[r['epoch'] for r in rows]; color=COLORS[kind]
-        axes[0].plot(epochs,[r['train_nll'] for r in rows],color=color,ls='--',alpha=.8,label=NAMES[kind]+' train')
-        axes[0].plot(epochs,[r['val_nll'] for r in rows],color=color,label=NAMES[kind]+' valid')
+        axes[0].plot(epochs,[r['train_nll'] for r in rows],color=color,ls='--',alpha=.8)
+        axes[0].plot(epochs,[r['val_nll'] for r in rows],color=color,label=NAMES[kind])
         axes[1].plot(epochs,[r['val_bleu4'] for r in rows],color=color,label=NAMES[kind])
         axes[1].scatter([chosen[kind]['best_epoch']],[chosen[kind]['best_val_bleu4']],s=22,color=color,zorder=5)
         axg[0].plot(epochs,[r['grad_norm_mean'] for r in rows],color=color,label=NAMES[kind])
         axg[1].plot(epochs,[100*r['grad_clip_fraction'] for r in rows],color=color,label=NAMES[kind])
-    for ax in list(axes)+list(axg): ax.set_xlabel('Epoch'); ax.grid(alpha=.2); ax.legend(fontsize=7)
+    for ax in list(axes)+list(axg): ax.set_xlabel('Epoch'); ax.grid(alpha=.2); ax.legend(fontsize=6.6, ncol=2)
     axes[0].set_ylabel('Token NLL'); axes[1].set_ylabel('Validation BLEU-4')
     axg[0].set_ylabel('Gradient norm before clipping');axg[1].set_ylabel('Clipped batches (%)');axg[1].set_ylim(bottom=-.15)
+    axes[0].get_legend().remove(); axg[0].get_legend().remove()
+    axg[1].legend(fontsize=6.6,ncol=2,loc='upper right')
     fig.tight_layout();fig.savefig(figdir/'curves.pdf');plt.close(fig)
     figg.tight_layout();figg.savefig(figdir/'gradients.pdf');plt.close(figg)
     torch.set_num_threads(2); bundle=load_bundle(args.data_dir)
@@ -61,74 +113,133 @@ def main(argv=None):
     weights=weights[0].numpy()
     tokens=lambda ids:[bundle['tokenizer'].id_to_token(i).replace('Ġ','_') for i in ids]
     st,tt=tokens(src),tokens(generated)
-    fig,ax=plt.subplots(figsize=(7.1,3.2)); im=ax.imshow(weights,aspect='auto',cmap='Blues',vmin=0,vmax=1);fig.colorbar(im,ax=ax,pad=.015)
+    fig,ax=plt.subplots(figsize=(7.1,2.85)); im=ax.imshow(weights,aspect='auto',cmap='Blues',vmin=0,vmax=1);fig.colorbar(im,ax=ax,pad=.015)
     ax.set_xticks(range(len(src)),st,rotation=55,ha='right',fontsize=7)
     ax.set_yticks(range(len(generated)),tt,fontsize=7)
     ax.set(xlabel='German source BPE tokens',ylabel='Generated English BPE tokens');fig.tight_layout();fig.savefig(figdir/'attention.pdf');plt.close(fig)
     alignment=[{'target':t,'source':st[int(np.argmax(w))],'weight':float(np.max(w))} for t,w in zip(tt,weights)]
     (out/'attention_diagnostics.json').write_text(json.dumps(alignment,ensure_ascii=False,indent=2),encoding='utf-8')
+    analysis=read(results/'analysis.json')
+    timing=analysis['timing']
+    paired=analysis['paired_corpus_bleu4']
+    freq=analysis['frequency']
+    changes=analysis['changes']
     fill={}
-    fill['RUN_ROWS']=table([[NAMES[k],f"{r['config']['lr']:g}",f"{r['epochs_completed']}/{r['best_epoch']}",f"{r['best_val_bleu4']:.2f}",f"{r['best_val_nll']:.3f}",f"{r['training_seconds']:.1f}",f"{r['training_seconds']/r['epochs_completed']:.2f}"] for k in ORDER for r in candidates if r['model_type']==k])
-    times=[r['train_seconds'] for r in histories['rnn_attention']]
-    fill['CONVERGENCE']=f"注意力GRU在选定配置下单轮训练耗时为{min(times):.2f}至{max(times):.2f}秒，计时波动限制了架构间的速度比较。"
-    threshold=next((r for r in histories['transformer'] if r['val_bleu4']>chosen['rnn']['best_val_bleu4']),None)
-    speed_evidence=''
-    if threshold:
-        seconds=sum(r['train_seconds'] for r in histories['transformer'] if r['epoch']<=threshold['epoch'])
-        speed_evidence=f"Transformer在第{int(threshold['epoch'])}轮已超过基础GRU的最终验证最优，累计训练{seconds:.1f}秒。"
+    def fmt_ci(key):
+        ci=paired[key]
+        return f"{ci['delta']:+.2f} [{ci['lower']:+.2f}, {ci['upper']:+.2f}]"
+    def by_model(fn):
+        return table([[NAMES[k]]+fn(k) for k in ORDER])
+
+    fill['RUN_ROWS']=table([[NAMES[k],f"{r['config']['lr']:g}",f"{r['epochs_completed']}/{r['best_epoch']}",
+                             f"{r['best_val_bleu4']:.2f}",f"{r['best_val_nll']:.3f}",f"{r['training_seconds']:.1f}",
+                             f"{r['training_seconds']/r['epochs_completed']:.2f}"]
+                            for k in ORDER for r in candidates if r['model_type']==k])
     low=min(histories['transformer'],key=lambda x:x['val_nll'])
-    fill['CURVE_DISCUSSION']=speed_evidence+f"其最低验证NLL出现在第{int(low['epoch'])}轮，此时BLEU为{low['val_bleu4']:.2f}，与第{chosen['transformer']['best_epoch']}轮的最优BLEU相差{chosen['transformer']['best_val_bleu4']-low['val_bleu4']:.2f}。NLL衡量给定真实前缀的预测，BLEU还受到生成前缀误差累积的影响。"
+    lr_score={(c['model_type'],c['config']['lr']):c['best_val_bleu4'] for c in candidates}
+    lr_diff='、'.join(f"{lr_score[k,.001]-lr_score[k,.0005]:+.2f}" for k in PRIMARY)
+    fill['CURVE_TEXT']=(f"初始学习率从0.0005调至0.001，GRU、单向注意力GRU和Post-LN的最佳验证BLEU-4分别变化{lr_diff}分。"
+                        f"Post-LN的验证NLL在第{int(low['epoch'])}轮最低，BLEU-4为{low['val_bleu4']:.2f}，"
+                        f"比第{chosen['transformer']['best_epoch']}轮的最佳值低{chosen['transformer']['best_val_bleu4']-low['val_bleu4']:.2f}分。"
+                        "NLL使用真实前缀，BLEU还反映生成前缀中的错误如何累积。")
+    fill.update(budget_table(timing, chosen))
+    def score_rows(key):
+        rows=[]
+        for k in ORDER:
+            item=models[k]
+            m=item[key]
+            name=NAMES[k]
+            if key=='metrics':
+                alpha=item['decoding']['length_penalty']
+                name+=f" ({alpha:g})" if item['decoding']['beam_size']>1 else ' (贪心)'
+            rows.append([name]+[f"{m[metric]:.3f}" for metric in ('BLEU-1','BLEU-2','BLEU-4','ROUGE-L','BERTScore')]
+                        +[f"{m['test_generation_seconds']:.2f}"])
+        return table(rows)
+    fill['GREEDY_ROWS']=score_rows('greedy_metrics')
+    fill['SELECTED_ROWS']=score_rows('metrics')
+    fill['PAIR_TEXT']=(f"加入源端注意力使GRU的贪心BLEU-4提高"
+                       f"{models['rnn_attention']['greedy_metrics']['BLEU-4']-models['rnn']['greedy_metrics']['BLEU-4']:.2f}分。"
+                       f"双向与单向注意力GRU的差值为{fmt_ci('architecture_bigru_attention')}，"
+                       f"Pre-LN与Post-LN的差值为{fmt_ci('architecture_pre_ln')}。方括号为配对95\\%区间。")
+    fill['DECODE_ROWS']=by_model(lambda k:[f"{c['BLEU-4']:.2f}" for c in decoding[k]['candidates']]+[fmt_ci('search_'+k)])
+    tm=models['transformer']
+    ratio=tm['metrics']['test_generation_seconds']/tm['greedy_metrics']['test_generation_seconds']
+    fill['SEARCH_TEXT']=(f"Post-LN用选定策略生成千句的时间为贪心的{ratio:.2f}倍。"
+                         f"按表6的设置，单向注意力GRU相对GRU的BLEU-4变化为{fmt_ci('attention')}，"
+                         f"Post-LN相对单向注意力GRU为{fmt_ci('transformer')}。表4更适合单独比较架构。")
+    if paired['search_bigru_attention']['lower']<=0<=paired['search_bigru_attention']['upper']:
+        fill['SEARCH_TEXT']+="双向GRU的搜索增益区间包含零，尚不能确定束搜索对它有稳定收益。"
+    fill['FREQ_HEADER']=' & '.join(f"{label} ({row['reference_tokens']:,})"
+        for label,row in zip(['未见','1--5','6--20','21及以上'],freq['bins']))
+    fill['FREQ_ROWS']=by_model(lambda k:[f"{row['percent'][k]:.2f}" for row in freq['bins']])
+    rare=freq['bins'][1]; common=freq['bins'][3]
+    fill['FREQ_TEXT']=(f"在训练中出现1至5次的词共{rare['reference_tokens']}个参考词次，基础GRU匹配"
+                       f"{rare['hits']['rnn']}次，Post-LN匹配{rare['hits']['transformer']}次。"
+                       f"后者在高频档能匹配{common['percent']['transformer']:.2f}\\%，低频档却只有"
+                       f"{rare['percent']['transformer']:.2f}\\%。同一低频档中，单向与双向注意力GRU分别命中"
+                       f"{rare['hits']['rnn_attention']}和{rare['hits']['bigru_attention']}次，Pre-LN命中{rare['hits']['pre_ln']}次。")
+    fill['LENGTH_ROWS']=by_model(lambda k:[f"{models[k]['length_groups'][g]['BLEU-4']:.2f}" for g in ('short','medium','long')])
+    gain=[models['rnn_attention']['length_groups'][g]['BLEU-4']-models['rnn']['length_groups'][g]['BLEU-4']
+          for g in ('short','medium','long')]
+    long_bi=models['bigru_attention']['length_groups']['long']['BLEU-4']-models['rnn_attention']['length_groups']['long']['BLEU-4']
+    fill['LENGTH_TEXT']=("加入注意力后，短、中、长三组的增益分别为"+'、'.join(f"{x:+.2f}" for x in gain)
+                         +f"分。长句中双向相对单向注意力GRU为{long_bi:+.2f}分。该组仅45句，词汇难度和解码设置也会影响比较。")
+    fill['CHANGE_ROWS']=by_model(lambda k:[1000-changes[k]['changed']]+[changes[k][c] for c in ('changed','up','down','tie')])
+    tf=changes['transformer']
+    fill['CHANGE_TEXT']=(f"Post-LN改写的{tf['changed']}句中，{tf['down']}句的F1下降，"
+                         f"占{100*tf['down']/max(1,tf['changed']):.1f}\\%。搜索依据模型概率排序，无法直接保证参考句的语义得分。")
+    grad=timing['transformer']; pre=timing['pre_ln']
+    valid_gap=pre['final_best']-grad['final_best']
+    fill['GRAD_TEXT']=(f"Post-LN与Pre-LN首轮裁剪比例为{grad['first_clip_percent']:.2f}\\%和{pre['first_clip_percent']:.2f}\\%，"
+                       f"全程对应{grad['clip_percent']:.2f}\\%和{pre['clip_percent']:.2f}\\%。"
+                       f"两者前20轮最佳验证BLEU-4分别为{grad['first_20_best']:.2f}与{pre['first_20_best']:.2f}。"
+                       f"全程最佳验证差值（Pre减Post）为{valid_gap:+.2f}分。首轮裁剪较少并不保证最终生成质量更高。")
+    rows={k:read(results/f'{k}_test_predictions.json')[:2] for k in PRIMARY}
+    greedy=read(results/'transformer_greedy_test_predictions.json')[:2]
+    simple=lambda s:r'\noindent '+esc(s)+r'\par'
+    fill['EXAMPLES']='\n'.join([simple('德语 0   '+bundle['raw']['test'][0]['de']),
+        simple('参考 0   '+bundle['raw']['test'][0]['en']),
+        simple('GRU   '+rows['rnn'][0]['prediction']),
+        simple('GRU+Attn   '+rows['rnn_attention'][0]['prediction'])])
+    notes=read(ROOT/'report_analysis.json')
+    exact=all([row['prediction'] for row in rows[k]]==notes['example_predictions'][k] for k in PRIMARY)
+    peaks={item['target']: item for item in alignment}
+    fill['ATTN_TEXT']='每行在源端有效位置上归一化。高权重只说明预测时的关联，不能单独证明译文准确。'
+    if exact and all(x in peaks for x in ('_orange','_hat','_looking')):
+        def peak(token):
+            item=peaks[token]
+            return esc(item['source'].lstrip('_'))+f"（{item['weight']:.3f}）"
+        fill['ATTN_TEXT']=(f"生成orange和hat时，权重峰值分别落在{peak('_orange')}和{peak('_hat')}。"
+            f"生成looking时峰值落在{peak('_looking')}。单向状态包含前文，不能把词尾子词单独译为“看”。"
+            "德语anstarrt有凝视之意，looking at弱化了动作强度。参考句原写作starring，评分保留原文。")
     stability=read(results/'seed_stability.json')['models']
-    fill['SEED_ROWS']=table([[NAMES[k]]+[f"{r['BLEU-4']:.2f}" for r in stability[k]['runs']]+[f"${stability[k]['mean']:.2f}\\pm {stability[k]['sample_std']:.2f}$"] for k in ORDER])
+    fill['SEED_ROWS']=table([[NAMES[k]]+[f"{r['BLEU-4']:.2f}" for r in stability[k]['runs']]
+        +[f"${stability[k]['mean']:.2f}\\pm {stability[k]['sample_std']:.2f}$"] for k in PRIMARY])
     gap=[x['BLEU-4']-y['BLEU-4'] for x,y in zip(stability['transformer']['runs'],stability['rnn_attention']['runs'])]
-    fill['SEED_DISCUSSION']=f"三次运行中，Transformer相对注意力GRU的差值为{min(gap):+.2f}至{max(gap):+.2f}分。"
-    decoding=summary['decoding_selection']['models']
-    fill['DECODE_ROWS']=table([[NAMES[k]]+[f"{r['BLEU-4']:.2f}" for r in decoding[k]['candidates']]+['贪心' if decoding[k]['selected']['beam_size']==1 else f"B4, $\\alpha={decoding[k]['selected']['length_penalty']:g}$"] for k in ORDER])
-    fill['DECODE_DISCUSSION']='。'.join(f"{NAMES[k]}相对贪心的验证增益为{decoding[k]['selected']['BLEU-4']-decoding[k]['candidates'][0]['BLEU-4']:+.2f}" for k in ORDER)+'。长度惩罚改变短输出的相对优势，不能预先假设越大越好。所有候选及选中规则先冻结，再读取本轮测试预测。'
-    metrics=['BLEU-1','BLEU-2','BLEU-4','ROUGE-L','BERTScore']
-    fill['METRIC_ROWS']=table([[NAMES[k]]+[f"{models[k]['metrics'][m]:.3f}" for m in metrics] for k in ORDER])
-    fill['GREEDY_ROWS']=table([[NAMES[k],f"{models[k]['greedy_metrics']['BLEU-4']:.2f}",f"{models[k]['metrics']['BLEU-4']:.2f}",f"{models[k]['greedy_metrics']['test_generation_seconds']:.2f}",f"{models[k]['metrics']['test_generation_seconds']:.2f}"] for k in ORDER])
-    r,a,t=[models[k]['metrics'] for k in ORDER]
-    greedy_gap=models['transformer']['greedy_metrics']['BLEU-4']-models['rnn']['greedy_metrics']['BLEU-4']
-    fill['TEST_DISCUSSION']=f"选定解码下，注意力GRU相对基础GRU的测试BLEU-4变化{a['BLEU-4']-r['BLEU-4']:+.2f}，Transformer相对注意力GRU变化{t['BLEU-4']-a['BLEU-4']:+.2f}。统一贪心时Transformer与基础GRU仍相差{greedy_gap:+.2f}，因此架构差异不能完全归因于解码策略。Transformer采用束搜索后提高{t['BLEU-4']-models['transformer']['greedy_metrics']['BLEU-4']:.2f}分，耗时约为贪心的{t['test_generation_seconds']/models['transformer']['greedy_metrics']['test_generation_seconds']:.2f}倍。"
-    bootstrap=summary['paired_bootstrap']['comparisons']; boot_rows=[]
-    for key,item in bootstrap.items():
-        better,control=key.split('_minus_'); short={'rnn':'GRU','rnn_attention':'注意力GRU','transformer':'Trans.'};row=[short[better]+' - '+short[control]]
-        for metric in ['rougeL','bert_f1']:
-            s=item[metric];row.append(f"{s['mean_difference']:+.4f} [{s['lower']:+.4f}, {s['upper']:+.4f}]")
-        boot_rows.append(row)
-    fill['BOOTSTRAP_ROWS']=table(boot_rows)
-    positive=sum(m['lower']>0 for group in bootstrap.values() for m in group.values())
-    fill['UNCERTAINTY']=f"四个差值中有{positive}个区间完全高于零，表明这些差距在句子重采样下较稳定。区间仅针对已训练的模型和当前测试语料。"
-    fill['LENGTH_ROWS']=table([[NAMES[k]]+[f"{models[k]['length_groups'][g]['BLEU-4']:.2f}" for g in ['short','medium','long']] for k in ORDER])
-    gain=[models['rnn_attention']['length_groups'][g]['BLEU-4']-models['rnn']['length_groups'][g]['BLEU-4'] for g in ['short','medium','long']]
-    fill['LENGTH_DISCUSSION']=f"与基础GRU相比，加入注意力在短、中、长三组分别带来{gain[0]:+.2f}、{gain[1]:+.2f}、{gain[2]:+.2f}分。中句组收益最大，说明优势没有随句长单调增加。长句组只有45句，且可能包含更多低频词和复杂修饰语，单凭分组结果无法分离这些因素。"
-    predictions={k:read(results/f'{k}_test_predictions.json') for k in ORDER}; examples=[]
-    for idx in [0,1]:
-        examples.append(r'\noindent\textbf{样例 '+str(idx)+r'}\quad 德语：'+esc(bundle['raw']['test'][idx]['de'])+r'\par'+'\n'+r'\noindent 参考：'+esc(bundle['raw']['test'][idx]['en'])+r'\par'+'\n'+'\n'.join(r'\noindent '+NAMES[k]+': '+esc(predictions[k][idx]['prediction'])+r'\par' for k in ORDER)+r'\medskip')
-    fill['EXAMPLES']='\n'.join(examples)
-    fill['EXAMPLE_DISCUSSION']='表中逐句输出对应本次运行。需结合源句逐项核对动作、颜色与对象。自动指标不能保证每个细节都正确。'
-    gradients=[]
-    for k in ORDER:
-        rows=histories[k]; fraction=np.mean([r['grad_clip_fraction'] for r in rows]); maximum=max(r['grad_norm_max'] for r in rows)
-        gradients.append(f"{NAMES[k]}全程batch触发裁剪比例{fraction*100:.2f}\\%，最大裁剪前范数{maximum:.2f}")
-    fill['GRADIENT_DISCUSSION']='。'.join(gradients)+'。裁剪主要集中在首轮，之后仅偶尔触发。Transformer的平均范数较高，但大多数批次仍未超过阈值1。'
-    fill['ATTENTION_DISCUSSION']='图中显示本次运行的实际生成前缀。源端关注位置会随目标词元变化，仍需结合生成文本判断是否出现误译。'
-    fill['FINAL_DISCUSSION']=f"在相同的无长度惩罚束搜索下，注意力GRU只多49,152个参数，测试BLEU-4提高{a['BLEU-4']-r['BLEU-4']:.2f}分。样例1中它找回了草地与围栏，符合逐步访问源状态有助于保留场景细节的解释。单靠这种访问仍难保证低频犬种的拼写。\n\n手写Transformer又提高了{t['BLEU-4']-a['BLEU-4']:.2f}分，但这一比较也包含长度惩罚的差异。在统一贪心下，它仍比注意力GRU高{models['transformer']['greedy_metrics']['BLEU-4']-models['rnn_attention']['greedy_metrics']['BLEU-4']:.2f}分。生成千句时，注意力GRU贪心用时{models['rnn_attention']['greedy_metrics']['test_generation_seconds']:.2f}秒，对延迟敏感时有实际价值。若更看重整句质量，则优先选择Transformer。"
-    notes=ROOT/'report_analysis.json'
-    examples_identity={k:[predictions[k][i]['prediction'] for i in [0,1]] for k in ORDER}
-    if notes.exists():
-        analysis=read(notes)
-        if analysis.get('example_predictions')==examples_identity:
-            fill.update({k:analysis[k] for k in ['EXAMPLE_DISCUSSION','ATTENTION_DISCUSSION']})
-        else:
-            print('Example outputs changed; using neutral descriptions instead of stale qualitative notes.')
-    body=(ROOT/'report_content.tex').read_text(encoding='utf-8')
-    for key,value in fill.items(): body=body.replace('@@'+key+'@@',value)
-    if '@@' in body: raise ValueError('Qualitative notes must be completed from actual outputs before delivery')
-    preamble=(ROOT/'report_template.tex').read_text(encoding='utf-8').split(r'\begin{document}')[0]+r'\begin{document}'
-    (out/'report.tex').write_text(preamble+body,encoding='utf-8')
-    print('Report source and figures generated from verified results:',out)
+    fill['STABILITY_TEXT']=(f"三次运行中，Post-LN相对单向注意力GRU的验证优势为{min(gap):.2f}至{max(gap):.2f}分。"
+        "新增两个变体只在种子42上训练，配对区间不能代替重复训练。更换学习率、预热方式或语料后，排序仍可能改变。")
+    count=freq['train_sentences_containing']
+    case=[simple('参考 1   '+bundle['raw']['test'][1]['en']),simple('贪心   '+greedy[1]['prediction']),
+          simple('选定   '+rows['transformer'][1]['prediction'])]
+    case.append(f"训练英文中含Boston、terrier和连续短语Boston Terrier的句子数分别为"
+                f"{count['boston']}、{count['terrier']}和{count['boston terrier']}。")
+    if exact and greedy[1]['prediction']==notes['greedy_case_1']:
+        case.append(f"Post-LN用束搜索恢复了草地和白围栏，却把正确的犬种改成body of terrier。"
+                    f"整句BERTScore从{greedy[1]['bert_f1']:.3f}升至{rows['transformer'][1]['bert_f1']:.3f}。"
+                    "罕见名称的局部错误容易被其余短语的改善抵消。")
+    fill['CASE_TEXT']='\n'.join(case)
+    winner=max(ORDER,key=lambda k:models[k]['metrics']['BLEU-4'])
+    fill['CONCLUSION']=(f"在约293万至323万参数下，{NAMES[winner]}的选定解码测试BLEU-4最高，"
+        f"达到{models[winner]['metrics']['BLEU-4']:.2f}。"+variant_conclusion(paired))
+    body=(ROOT/'report_content.tex').read_text(encoding='utf8')
+    for key,value in fill.items():
+        body=body.replace('@@'+key+'@@',value)
+    if '@@' in body:
+        raise ValueError('Unresolved report fields')
+    preamble=(ROOT/'report_template.tex').read_text(encoding='utf8').split(r'\begin{document}')[0]+r'\begin{document}'
+    (out/'report.tex').write_text(preamble+body,encoding='utf8')
+    print('Built from verified histories and predictions:',out)
 
 
-if __name__=='__main__': main()
+if __name__=='__main__':
+    main()

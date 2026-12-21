@@ -8,7 +8,7 @@
 \end{center}
 \noindent 代码仓库：\url{https://github.com/Mengziyang111/contemporary-ai-experiment1}\par
 \section{实验目的}
-在Multi30k原始德英划分上，比较相近参数量的GRU、GRU+Attention和Transformer，回答三个问题：固定状态是否限制翻译质量。延长训练后的架构差异是否仍然存在。更宽的生成搜索是否值得额外耗时。用验证集完成学习率、检查点和解码选择，再统一评估测试集。增加三随机种子验证、手写Transformer和生成诊断。
+给定一句德语图像描述，模型需要生成语义一致的英文。本实验在Multi30k上比较五个参数量接近的模型，考察源端信息的访问方式和归一化位置如何影响学习速度，再用句长、词频和逐句预测解释束搜索带来的收益与错误。
 \section{实验环境}
 Windows 11，Python 3.13.9，PyTorch 2.7.1+cu126，RTX 4060 Laptop GPU（8GB）。训练使用CUDA AMP FP16，生成和BERTScore使用FP32。CPU线程数4，cuDNN deterministic=True、benchmark=False。主实验seed=42，复核seed=43、44。跨平台可能有细微数值差异。完整环境、源码和数据摘要保存在environment.json。
 \section{实验原理}
@@ -27,7 +27,7 @@ h_t&=(1-z_t)\odot\widetilde h_t+z_t\odot h_{t-1}.
 \begin{equation}
 \alpha_{tj}=\frac{\exp(s_t^Th_j/\sqrt{256})}{\sum_{k\notin PAD}\exp(s_t^Th_k/\sqrt{256})},\qquad c_t=\sum_j\alpha_{tj}h_j.
 \end{equation}
-将$[s_t;c_t]$投影到192维，再用共享词嵌入矩阵预测。仅增加上下文投影，编码器、解码器、训练预算保持一致。可检验显式访问源位置的作用。
+将$[s_t;c_t]$映射到192维后预测。单向编码时，$h_j$只能看到源句前缀。双向变体借鉴Bahdanau等人\cite{bi}，将每个位置的正向和反向128维状态拼成256维。每层两个方向的终态也按层拼接，用于初始化该层单向解码器。两者的注意力与解码器结构相同。
 \clearpage
 \subsection{手写Transformer核心}
 模型按Transformer结构\cite{vaswani}搭建，各层的投影、遮罩和注意力运算由基础张量算子实现。每层完成Q/K/V投影、4头拆分、带遮罩的缩放点积、softmax、头拼接和输出投影：
@@ -38,7 +38,9 @@ h_t&=(1-z_t)\odot\widetilde h_t+z_t\odot h_{t-1}.
 \begin{equation}
 PE_{p,2i}=\sin(p/10000^{2i/192}),\quad PE_{p,2i+1}=\cos(p/10000^{2i/192}).
 \end{equation}
-源PAD在编码自注意力和交叉注意力中被屏蔽。目标PAD与严格上三角因果遮罩同时生效，使第$t$步不能读取未来目标。全被遮罩时返回零注意力以避免NaN。check\_models.py将相同参数复制到PyTorch参考模型，核对前向结果和参数梯度，并检查未来词扰动、补齐不变性和逐步解码。
+Pre-LN变体\cite{pre}将归一化移入各残差分支，即$x+\operatorname{Dropout}(f(\operatorname{LN}(x)))$。交叉注意力先归一化目标查询，键和值仍来自编码器。相同权重下，两种实现均与对应的PyTorch参考层核对了前向结果和参数梯度。
+
+源PAD在编码自注意力和交叉注意力中被屏蔽。目标PAD与严格上三角因果遮罩同时生效，使第$t$步不能读取未来目标。全被遮罩时返回零注意力以避免NaN。另检查了未来词扰动、补齐不变性和逐步解码。
 \subsection{优化目标与束搜索}
 训练交叉熵忽略PAD，标签平滑$\epsilon=0.1$，每个有效位置目标分布为$(1-\epsilon)\mathbf{1}_{y}+\epsilon/V$。图中的NLL另以未平滑目标计算：
 \begin{equation}
@@ -48,96 +50,113 @@ L_{\rm NLL}=-\frac{1}{N_{\rm token}}\sum_{i,t:y_{it}\ne PAD}\log p(y_{it}|y_{i,<
 \begin{equation}
 S(y)=\log p(y|x)\big/((5+|y|)/6)^\alpha,\qquad \alpha\in\{0,0.6,1.0\}.
 \end{equation}
-长度$|y|$包含EOS，不含BOS/PAD。实现按累计原始对数概率保留有限候选，长度惩罚只用于末端排序，因此是近似搜索。禁用PAD/BOS作为未结束序列的输出，EOS终止，上限80词元。三模型使用相同规则。已用已知最佳序列的微型案例检查状态重排与EOS处理。
+长度$|y|$包含EOS，不含BOS/PAD。实现按累计原始对数概率保留有限候选，长度惩罚只用于末端排序，因此是近似搜索。禁用PAD/BOS作为未结束序列的输出，EOS终止，上限80词元。五个模型使用相同规则。
 \section{实验方法}
 \subsection{数据与参数公平性}
 使用指定bentrevett/multi30k原始29,000/1,014/1,000划分，方向de$\rightarrow$en，不重划分、不去重、不截断。共享Byte-level BPE仅拟合训练集两种语言，词表8,000、保留大小写，PAD/UNK/BOS/EOS编号0/1/2/3，按批动态补齐。固定数据revision和文件SHA-256。空缓存重建的分词器摘要与记录一致。
 \clearpage
-\begin{table}[H]\centering\caption{网络配置。共享源/目标嵌入，并绑定输出权重}
-\begin{tabular}{lrrr}\toprule 项目&GRU&GRU+Attention&Transformer\\\midrule
-嵌入维度&192&192&192\\
-编码器/解码器层数&2/2&2/2&2/2\\
-隐藏维度或前馈维度&256&256&512\\
-注意力头数&--&单头&4\\
-唯一可训练参数&3,074,048&3,123,200&3,227,200\\\bottomrule
+\begin{table}[H]\centering\caption{配对设计。所有模型共享源、目标词嵌入及输出权重，嵌入维度192}
+\begin{tabular}{llrl}\toprule 模型&编码器与解码器&参数量&核心比较\\\midrule
+GRU&单向256，解码256&3,074,048&固定终态\\
+GRU+Attn&单向256，解码256&3,123,200&逐步访问源端\\
+BiGRU+Attn&双向各128，解码256&2,926,592&上下文方向\\
+Post-LN&4头，前馈512&3,227,200&残差相加后归一化\\
+Pre-LN&4头，前馈512&3,227,200&子层输入归一化\\\bottomrule
 \end{tabular}\end{table}
-Transformer相对基础GRU仅多4.98\%参数，注意力GRU多1.60\%。两层单向GRU使用packed sequence，避免PAD改变最终状态。三模型均从随机初始化训练，不使用预训练翻译参数。
-\subsection{训练、选型与复核}
-三模型分别搜索初始学习率0.001、0.0005，其余固定：batch=128，dropout=0.2，AdamW（$\beta_1=0.9,\beta_2=0.999$，weight decay=$10^{-4}$），梯度范数上限1，余弦调度在60轮内降到初值10\%。每组最多60轮，连续10轮完整验证集贪心BLEU-4不提高则停止，平手取较低NLL。每架构的学习率搜索预算相同。
-先在seed=42选学习率和最佳检查点，然后用相同选定学习率、预算在seed=43、44独立重训，仅比较验证性能，测试主种子固定42，不挑最好种子。共6组搜索加6组重复训练。对主种子最佳检查点，完整验证集比较1种贪心与3种束搜索配置，以验证BLEU-4选择解码，记录冻结时间和检查点摘要后进行测试。
-训练耗时在CUDA同步后计量，包含前向、反向和参数更新。验证时间另记，不含检查点写盘。比较单轮时间与累计时间，避免把提前停止的不同轮数误当成架构速度差异。训练NLL在dropout启用及参数持续更新时统计，验证NLL使用轮末固定参数，二者不是同条件损失。
-\subsection{指标与可复现流程}
-测试集统一计算BLEU-1/2/4、ROUGE-L及BERTScore。BLEU为SacreBLEU语料级累计指标，13a分词、大小写敏感、指数平滑、尺度0--100。ROUGE-L为默认不词干化的逐句F1平均，尺度0--1。BERTScore\cite{bert}使用指定microsoft/deberta-large-mnli官方固定权重，默认18层、idf=False、rescale=False、慢分词器，FP32，报告平均F1。模型选定解码与统一贪心对照均评测。
-源码、数据、分词器与检查点身份均有记录。仅当完成记录和有效best.pt一致时跳过。提交包无权重时自动归档历史记录并重训，同配置中断从last.pt恢复，损坏或不匹配权重明确报错。12项CPU回归覆盖这些分支。README提供从数据准备到报告重建的完整命令。自定义结果目录可传递给训练、调参、评估和报告工具。
-\clearpage
+五个模型的编码器和解码器各有两层，均从随机初始化训练。Post-LN比基础GRU多4.98\%参数。双向编码器与单向编码器输出同为256维，但双向模型总参数少6.30\%，结果同时受到方向和每向宽度影响。两种Transformer的初始权重逐项相同，保留相同的末端归一化。
+\subsection{训练和验证集选型}
+每批128句，dropout为0.2。采用AdamW，$\beta_1=0.9,\ \beta_2=0.999$，权重衰减$10^{-4}$。反向传播后先取消混合精度的梯度缩放，再按全局范数上限1裁剪。每组最多60轮，不做预热，学习率按余弦调度降至初值的10\%。每轮在全部1,014句上做贪心生成，以验证BLEU-4最高的轮次为准，同分选较低NLL。连续10轮不改善即停止。
+
+原三模型在种子42下各比较0.001和0.0005，再按选定学习率用种子43、44复核。新增两组消融沿用三个基线共同选中的0.001与种子42，检验固定设置下结构变化的效果。合计14次训练。所有模型统一以种子42的验证最优权重测试，另两个种子只用于验证稳定性。
+
+比较结构时统一使用贪心解码。另在每个检查点上比较贪心和三种长度惩罚，按验证BLEU-4选定策略，同分优先较小束宽，再取较小$\alpha$。前次实验已观察原三模型的测试结果。本次新增结构和比较方案在变体测试前确定，没有按测试结果重新选轮次或参数。
+\subsection{指标和计时}
+测试集有1,000句。SacreBLEU使用13a分词、区分大小写和指数平滑，报告最高阶为1、2、4的语料级累计BLEU（0--100）。ROUGE-L按句计算F1再平均，不做词干化。BERTScore\cite{bert}使用指定的microsoft/deberta-large-mnli，第18层、默认慢分词器、无IDF和基线重缩放，报告平均F1。两种F1均为0--1。
+
+训练时间含前向、反向、更新及GPU同步，排除验证和写盘。推断时间按每批64句测量，含加载和还原文本，反映批量吞吐，单句延迟需另测。
 \section{实验结果与分析}
-\subsection{学习率、收敛与耗时}
-\begin{table}[H]\centering\caption{seed=42全部候选。实际轮数/最佳轮，完整验证贪心BLEU-4}
-\begin{tabular}{lrrrrrr}\toprule 模型&初始LR&轮数/最佳&验证BLEU&验证NLL&训练秒&秒/轮\\\midrule
+\subsection{相同训练时间下的表现}
+\begin{table}[H]\centering\caption{预算内完成的轮次中最高验证BLEU-4。最后一列为同一调度前20轮最佳值}
+\begin{tabular}{lrrrrr}\toprule 模型&60秒&120秒&180秒&240秒&前20轮\\\midrule
+@@TIME_ROWS@@
+\bottomrule\end{tabular}\end{table}
+\clearpage
+\subsection{学习率与收敛速度}
+\begin{table}[H]\centering\caption{种子42的八组训练。验证指标来自最佳贪心BLEU-4对应的同一轮}
+\begin{tabular}{lrrrrrr}\toprule 模型&初始LR&实际轮/最佳轮&验证BLEU&验证NLL&训练秒&秒/轮\\\midrule
 @@RUN_ROWS@@
 \bottomrule\end{tabular}\end{table}
-@@CONVERGENCE@@
-\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/curves.pdf}\caption{选定学习率的训练/验证NLL及验证BLEU-4，原始逐轮曲线，圆点标最佳检查点}\end{figure}
-@@CURVE_DISCUSSION@@
-\subsection{三种子稳定性}
-\begin{table}[H]\centering\caption{最佳验证BLEU-4与样本标准差。@@SEED_DISCUSSION@@}
-\begin{tabular}{lrrrr}\toprule 模型&seed42&seed43&seed44&均值$\pm$标准差\\\midrule
-@@SEED_ROWS@@
-\bottomrule\end{tabular}\end{table}
+\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/curves.pdf}\caption{初始学习率0.001。左图虚线为训练NLL，实线为验证NLL。右图圆点标出最佳轮}\end{figure}
+@@CURVE_TEXT@@
+
+@@TIME_TEXT@@
 \clearpage
-\subsection{解码策略验证与测试}
-\begin{table}[H]\centering\caption{相同检查点的完整验证BLEU-4。B4表示束宽4，括号为$\alpha$}
-\begin{tabular}{lrrrrl}\toprule 模型&贪心&B4(0)&B4(0.6)&B4(1)&验证选定\\\midrule
-@@DECODE_ROWS@@
-\bottomrule\end{tabular}\end{table}
-@@DECODE_DISCUSSION@@
-\begin{table}[H]\centering\caption{原始1,000条测试集：验证选定解码的统一指标}
-\begin{tabular}{lrrrrr}\toprule 模型&BLEU-1&BLEU-2&BLEU-4&ROUGE-L&BERTScore\\\midrule
-@@METRIC_ROWS@@
-\bottomrule\end{tabular}\end{table}
-\begin{table}[H]\centering\caption{解码消融：同一模型、同一测试集，时间为生成全部1,000句的同步秒数}
-\begin{tabular}{lrrrr}\toprule 模型&贪心BLEU-4&选定BLEU-4&贪心秒&选定秒\\\midrule
+\subsection{固定解码下的结构消融}
+\begin{table}[H]\centering\caption{统一贪心解码的测试表现。数值保留三位小数，秒数为千句总耗时}
+\begin{tabular}{lrrrrrr}\toprule 模型&BLEU-1&BLEU-2&BLEU-4&ROUGE-L&BERTScore&秒\\\midrule
 @@GREEDY_ROWS@@
 \bottomrule\end{tabular}\end{table}
-@@TEST_DISCUSSION@@
-\subsection{句级差值的不确定性}
-对同一测试索引做2,000次成对bootstrap（seed=2026），计算逐句F1差值均值的95\%百分位区间。此处估计测试样本的波动，与上页训练种子波动是不同问题。不把它当作BLEU的置信区间。
-\begin{table}[H]\centering\caption{模型F1均值差及95\%区间，正值代表前者更高}
-\begin{tabular}{lll}\toprule 对比&ROUGE-L差值 [区间]&BERTScore差值 [区间]\\\midrule
-@@BOOTSTRAP_ROWS@@
+@@PAIR_TEXT@@
+\subsection{束搜索的收益与代价}
+\begin{table}[H]\centering\caption{验证BLEU-4与测试增益。B4表示束宽4。增益为选定策略减贪心的测试BLEU-4}
+\begin{tabular}{lrrrrl}\toprule 模型&贪心&B4(0)&B4(0.6)&B4(1)&增益 [95\%区间]\\\midrule
+@@DECODE_ROWS@@
 \bottomrule\end{tabular}\end{table}
-@@UNCERTAINTY@@
+\begin{table}[H]\centering\caption{各模型按验证集选定解码后的测试表现。第一列括号内为选定的长度惩罚指数}
+\begin{tabular}{lrrrrrr}\toprule 模型&BLEU-1&BLEU-2&BLEU-4&ROUGE-L&BERTScore&秒\\\midrule
+@@SELECTED_ROWS@@
+\bottomrule\end{tabular}\end{table}
+@@SEARCH_TEXT@@
+
+区间采用种子2026，以句对为单位有放回抽样2,000次。每次对同一批索引重算两组语料BLEU，再取差值的2.5\%和97.5\%分位数。区间只反映当前模型在测试句抽样下的波动，训练随机性另见第8页。
 \clearpage
-\subsection{长句与具体错误}
-\begin{table}[H]\centering\caption{按源BPE长度分组的测试BLEU-4（不含BOS/EOS）}
+\subsection{低频词和长句的误差}
+训练英文统一转小写，用连续英文字母及词内撇号切词，按出现次数分档。对每个词，在同一句预测与参考中取出现次数的较小值，分档累加并除以该档全部参考词次。这个词面召回率会漏掉同义替换，也不检查词序。
+\begin{table}[H]\centering\caption{验证集选定解码后的词面召回率（\%）。表头括号中为该档参考词次}
+\begin{tabular}{lrrrr}\toprule 模型&@@FREQ_HEADER@@\\\midrule
+@@FREQ_ROWS@@
+\bottomrule\end{tabular}\end{table}
+@@FREQ_TEXT@@
+\begin{table}[H]\centering\caption{按德语BPE长度分组的测试BLEU-4。长度扣除BOS和EOS，沿用选定解码}
 \begin{tabular}{lrrr}\toprule 模型&不超过15（661句）&16--25（294句）&26及以上（45句）\\\midrule
 @@LENGTH_ROWS@@
 \bottomrule\end{tabular}\end{table}
-@@LENGTH_DISCUSSION@@
-以下固定取测试集原始索引0、1，不按模型输赢挑选。完整1,000条预测和逐句指标保存在结果文件中。\par
-@@EXAMPLES@@
-@@EXAMPLE_DISCUSSION@@
+@@LENGTH_TEXT@@
+\subsection{搜索改变了哪些译文}
+只比较改写的句子。将选定策略与贪心的逐句BERTScore F1作差，绝对值不超过$10^{-5}$记作持平，以排除数值微差。
+\begin{table}[H]\centering\caption{同一权重在1,000句测试集上的改写情况}
+\begin{tabular}{lrrrrr}\toprule 模型&未改写&改写&F1上升&F1下降&持平\\\midrule
+@@CHANGE_ROWS@@
+\bottomrule\end{tabular}\end{table}
+@@CHANGE_TEXT@@
 \clearpage
-\subsection{梯度与注意力诊断}
-\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/gradients.pdf}\caption{裁剪前平均梯度范数及触发裁剪的batch比例。裁剪只限制范数上界，并非每步都压到1}\end{figure}
-@@GRADIENT_DISCUSSION@@
-\begin{figure}[H]\centering\includegraphics[width=.95\textwidth]{figures/attention.pdf}\caption{样例0的注意力。纵轴为生成词元，横轴为德语子词，下划线表示词前空格}\end{figure}
-@@ATTENTION_DISCUSSION@@
-热图按实际生成前缀计算，每行在有效源位置上归一化。关注某个子词并不能保证正确翻译。
+\subsection{归一化位置与训练稳定性}
+\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/gradients.pdf}\caption{裁剪前的平均全局梯度范数及超过阈值1的批次占比，五个模型均按轮统计}\end{figure}
+@@GRAD_TEXT@@
+\subsection{固定样例中的词元对齐与误译}
+@@EXAMPLES@@
+\begin{figure}[H]\centering\includegraphics[width=.91\textwidth]{figures/attention.pdf}\caption{测试第0句。注意力GRU按实际生成前缀计算的权重，横轴下划线表示词前空格}\end{figure}
+@@ATTN_TEXT@@
 \clearpage
 \section{讨论}
-@@FINAL_DISCUSSION@@
-\subsection{实现与实验的边界}
-手写Transformer通过参考实现前向及梯度对照，说明相同权重下核心运算符合预期。这不等同于复现原论文的大数据成绩。小模型、共享词表和短描述语料是本实验的具体条件，结论不直接外推到长文或其他语言。
-解码搜索只覆盖4个预设组合。束宽4增加候选，也增加串行生成开销，且不能修复模型本身的词义错误。未实现KV cache，Transformer每步重算目标前缀。测得的生成速度包含此实现选择，不是理论最优速度。
-三种子比单次运行更能揭示波动，但数量仍少。学习率先由seed42选择，重复实验评估的是固定超参数的稳定性，不是完全独立的再次选型。长句组仅45句，样本组成也可能更难，长度分组只能提供关联证据。此前20轮版本的测试结果已被查看。本轮新增配置、种子和解码均依据验证集确定，旧测试分数未进入自动选择，但本轮测试并非从未被观察过的隐藏集合。
+\subsection{哪些结论在重复训练后仍成立}
+\begin{table}[H]\centering\caption{三个基线固定学习率后的最佳验证BLEU-4，最后一列为均值与样本标准差}
+\begin{tabular}{lrrrr}\toprule 模型&种子42&种子43&种子44&均值$\pm$标准差\\\midrule
+@@SEED_ROWS@@
+\bottomrule\end{tabular}\end{table}
+@@STABILITY_TEXT@@
+\subsection{犬种名称为何容易丢失}
+@@CASE_TEXT@@
 \section{实验总结}
-在约307万至323万参数范围内完成GRU、注意力GRU和手写Transformer对照。保存12次训练记录、三种子验证、束搜索消融、五项测试指标、长度分析、梯度曲线和注意力热图。用实际性能与速度证据解释架构和搜索代价，并通过独立指标重算、源码身份和无权重复现检查保证结果可核验。
-代码和报告随提交包发布，数据集、分词缓存、评估模型和训练权重均不打包。重新运行按README生成本地权重。历史测量会保留在归档目录，避免误把历史记录当作已训练状态。
+@@CONCLUSION@@
+
+提交包保留每轮日志、验证选择、逐句预测和复算脚本。重新训练时，只有配置、数据、源码及最佳权重校验通过才跳过。只存在历史指标时自动归档并重训。数据集和权重不随包提交。
 \begin{thebibliography}{9}
-\bibitem{luong} Luong T, Pham H, Manning C D. Effective Approaches to Attention-based Neural Machine Translation. EMNLP, 2015. \url{https://aclanthology.org/D15-1166/}
-\bibitem{vaswani} Vaswani A, et al. Attention Is All You Need. NeurIPS, 2017. \url{https://arxiv.org/abs/1706.03762}
-\bibitem{wu} Wu Y, et al. Google's Neural Machine Translation System: Bridging the Gap between Human and Machine Translation. 2016. \url{https://arxiv.org/abs/1609.08144}
-\bibitem{bert} Zhang T, et al. BERTScore: Evaluating Text Generation with BERT. ICLR, 2020. \url{https://arxiv.org/abs/1904.09675}
+\bibitem{luong} Luong T, et al. \href{https://aclanthology.org/D15-1166/}{Effective Approaches to Attention-based Neural Machine Translation}. EMNLP, 2015.
+\bibitem{bi} Bahdanau D, Cho K, Bengio Y. \href{https://arxiv.org/abs/1409.0473}{Neural Machine Translation by Jointly Learning to Align and Translate}. ICLR, 2015.
+\bibitem{vaswani} Vaswani A, et al. \href{https://arxiv.org/abs/1706.03762}{Attention Is All You Need}. NeurIPS, 2017.
+\bibitem{pre} Xiong R, et al. \href{https://proceedings.mlr.press/v119/xiong20b.html}{On Layer Normalization in the Transformer Architecture}. ICML, 2020.
+\bibitem{wu} Wu Y, et al. \href{https://arxiv.org/abs/1609.08144}{Google's Neural Machine Translation System}. 2016, Sec. 7.
+\bibitem{bert} Zhang T, et al. \href{https://arxiv.org/abs/1904.09675}{BERTScore: Evaluating Text Generation with BERT}. ICLR, 2020.
 \end{thebibliography}
 \end{document}
