@@ -1,0 +1,123 @@
+{
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "metric": "best full validation greedy BLEU-4",
+  "hyperparameters_selected_at_seed": 42,
+  "primary_test_seed": 42,
+  "test_used_for_selection": false,
+  "models": {
+    "rnn": {
+      "lr": 0.001,
+      "runs": [
+        {
+          "seed": 42,
+          "BLEU-4": 24.95892863351215,
+          "best_epoch": 52
+        },
+        {
+          "seed": 43,
+          "BLEU-4": 25.83032559991884,
+          "best_epoch": 54
+        },
+        {
+          "seed": 44,
+          "BLEU-4": 25.34947947625389,
+          "best_epoch": 40
+        }
+      ],
+      "mean": 25.379577903228295,
+      "sample_std": 0.4364774962646357
+    },
+    "rnn_attention": {
+      "lr": 0.001,
+      "runs": [
+        {
+          "seed": 42,
+          "BLEU-4": 37.18609550000603,
+          "best_epoch": 33
+        },
+        {
+          "seed": 43,
+          "BLEU-4": 37.170957148942996,
+          "best_epoch": 29
+        },
+        {
+          "seed": 44,
+          "BLEU-4": 37.97951355580272,
+          "best_epoch": 51
+        }
+      ],
+      "mean": 37.44552206825059,
+      "sample_std": 0.46251213389686774
+    },
+    "transformer": {
+      "lr": 0.001,
+      "runs": [
+        {
+          "seed": 42,
+          "BLEU-4": 41.75821112773245,
+          "best_epoch": 41
+        },
+        {
+          "seed": 43,
+          "BLEU-4": 41.65544579215185,
+          "best_epoch": 53
+        },
+        {
+          "seed": 44,
+          "BLEU-4": 42.51192811069547,
+          "best_epoch": 50
+        }
+      ],
+      "mean": 41.97519501019326,
+      "sample_std": 0.467655850418112
+    },
+    "bigru_attention": {
+      "lr": 0.001,
+      "runs": [
+        {
+          "seed": 42,
+          "BLEU-4": 39.540304539963394,
+          "best_epoch": 29
+        },
+        {
+          "seed": 43,
+          "BLEU-4": 39.69463758652934,
+          "best_epoch": 28
+        },
+        {
+          "seed": 44,
+          "BLEU-4": 39.33915189034186,
+          "best_epoch": 20
+        }
+      ],
+      "mean": 39.52469800561153,
+      "sample_std": 0.17825597601295468
+    },
+    "pre_ln": {
+      "lr": 0.001,
+      "runs": [
+        {
+          "seed": 42,
+          "BLEU-4": 40.78714142751413,
+          "best_epoch": 23
+        },
+        {
+          "seed": 43,
+          "BLEU-4": 41.73105555839125,
+          "best_epoch": 39
+        },
+        {
+          "seed": 44,
+          "BLEU-4": 42.065559733749176,
+          "best_epoch": 51
+        }
+      ],
+      "mean": 41.52791890655152,
+      "sample_std": 0.6629756525844015
+    }
+  }
+}

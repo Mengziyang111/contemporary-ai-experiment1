@@ -86,8 +86,8 @@ def main(argv=None):
                 histories[k]=[{key:float(value) for key,value in row.items()} for row in csv.DictReader(f)]
     chosen={k:next(c for c in candidates if c['run_id']==models[k]['run']) for k in ORDER}
     plt.rcParams.update({'font.size':9,'axes.spines.top':False,'axes.spines.right':False})
-    fig,axes=plt.subplots(1,2,figsize=(7.35,2.54))
-    figg,axg=plt.subplots(1,2,figsize=(7.35,2.18))
+    fig,axes=plt.subplots(1,2,figsize=(7.35,2.45))
+    figg,axg=plt.subplots(1,2,figsize=(7.35,1.92))
     for kind in ORDER:
         rows=histories[kind]; epochs=[r['epoch'] for r in rows]; color=COLORS[kind]
         axes[0].plot(epochs,[r['train_nll'] for r in rows],color=color,ls='--',alpha=.8)
@@ -98,7 +98,7 @@ def main(argv=None):
         axg[1].plot(epochs,[100*r['grad_clip_fraction'] for r in rows],color=color,label=NAMES[kind])
     for ax in list(axes)+list(axg): ax.set_xlabel('Epoch'); ax.grid(alpha=.2); ax.legend(fontsize=6.6, ncol=2)
     axes[0].set_ylabel('Token NLL'); axes[1].set_ylabel('Validation BLEU-4')
-    axg[0].set_ylabel('Gradient norm before clipping');axg[1].set_ylabel('Clipped batches (%)');axg[1].set_ylim(bottom=-.15)
+    axg[0].set_ylabel('Pre-clip gradient norm');axg[1].set_ylabel('Clipped batches (%)');axg[1].set_ylim(bottom=-.15)
     axes[0].get_legend().remove(); axg[0].get_legend().remove()
     axg[1].legend(fontsize=6.6,ncol=2,loc='upper right')
     fig.tight_layout();fig.savefig(figdir/'curves.pdf');plt.close(fig)
@@ -106,17 +106,17 @@ def main(argv=None):
     torch.set_num_threads(2); bundle=load_bundle(args.data_dir)
     ckpt=torch.load(results/'runs'/models['rnn_attention']['run']/'best.pt',map_location='cpu',weights_only=False)
     model=build_model('rnn_attention',bundle['vocab_size'],dropout=ckpt['config']['dropout']).eval();model.load_state_dict(ckpt['model_state'])
-    src,_=bundle['test'][0]; x=torch.tensor([src]); generated=model.generate(x,**models['rnn_attention']['decoding'])[0].tolist()
+    src,_=bundle['test'][0]; x=torch.tensor([src]); generated=model.generate(x,beam_size=1,max_len=80,length_penalty=.6)[0].tolist()
     if EOS in generated: generated=generated[:generated.index(EOS)+1]
-    assert decode(bundle['tokenizer'],generated)==read(results/'rnn_attention_test_predictions.json')[0]['prediction'], 'Attention prefix differs from the reported test prediction'
+    assert decode(bundle['tokenizer'],generated)==read(results/'rnn_attention_greedy_test_predictions.json')[0]['prediction'], 'Attention prefix differs from the reported test prediction'
     with torch.no_grad(): _,weights=model(x,torch.tensor([[BOS]+generated[:-1]]),return_attention=True)
     weights=weights[0].numpy()
     tokens=lambda ids:[bundle['tokenizer'].id_to_token(i).replace('Ġ','_') for i in ids]
     st,tt=tokens(src),tokens(generated)
-    fig,ax=plt.subplots(figsize=(7.1,2.85)); im=ax.imshow(weights,aspect='auto',cmap='Blues',vmin=0,vmax=1);fig.colorbar(im,ax=ax,pad=.015)
+    fig,ax=plt.subplots(figsize=(7.1,2.44)); im=ax.imshow(weights,aspect='auto',cmap='Blues',vmin=0,vmax=1);fig.colorbar(im,ax=ax,pad=.015)
     ax.set_xticks(range(len(src)),st,rotation=55,ha='right',fontsize=7)
     ax.set_yticks(range(len(generated)),tt,fontsize=7)
-    ax.set(xlabel='German source BPE tokens',ylabel='Generated English BPE tokens');fig.tight_layout();fig.savefig(figdir/'attention.pdf');plt.close(fig)
+    ax.set(xlabel='German (BPE)',ylabel='English (BPE)');fig.tight_layout();fig.savefig(figdir/'attention.pdf');plt.close(fig)
     alignment=[{'target':t,'source':st[int(np.argmax(w))],'weight':float(np.max(w))} for t,w in zip(tt,weights)]
     (out/'attention_diagnostics.json').write_text(json.dumps(alignment,ensure_ascii=False,indent=2),encoding='utf-8')
     analysis=read(results/'analysis.json')
@@ -143,6 +143,19 @@ def main(argv=None):
                         f"比第{chosen['transformer']['best_epoch']}轮的最佳值低{chosen['transformer']['best_val_bleu4']-low['val_bleu4']:.2f}分。"
                         "NLL使用真实前缀，BLEU还反映生成前缀中的错误如何累积。")
     fill.update(budget_table(timing, chosen))
+    warm=[]
+    for k in ['transformer','pre_ln']:
+        with (results/'warmup'/k/'runs'/models[k]['run']/'history.csv').open(encoding='utf8') as f:
+            rows=list(csv.DictReader(f))
+        baseline=histories[k][:20]
+        assert len(rows)==len(baseline)==20
+        warm.append((max(float(r['val_bleu4']) for r in rows),
+                     max(float(r['val_bleu4']) for r in rows)-timing[k]['first_20_best'],
+                     float(rows[0]['val_bleu4'])-baseline[0]['val_bleu4'],100*float(rows[0]['grad_clip_fraction'])))
+    fill['WARMUP_TEXT']=("种子42下，前三轮学习率依次为0.0001、0.00055、0.001，第4轮起与原60轮余弦曲线逐轮对齐。"
+        f"Post-LN与Pre-LN的首轮验证BLEU-4变化为{warm[0][2]:+.2f}、{warm[1][2]:+.2f}分。"
+        f"预热组前20轮最佳值分别为{warm[0][0]:.2f}、{warm[1][0]:.2f}，相对表2为{warm[0][1]:+.2f}、{warm[1][1]:+.2f}分。"
+        "仅凭单种子前20轮无法判断收敛后的收益。")
     def score_rows(key):
         rows=[]
         for k in ORDER:
@@ -161,7 +174,14 @@ def main(argv=None):
                        f"{models['rnn_attention']['greedy_metrics']['BLEU-4']-models['rnn']['greedy_metrics']['BLEU-4']:.2f}分。"
                        f"双向与单向注意力GRU的差值为{fmt_ci('architecture_bigru_attention')}，"
                        f"Pre-LN与Post-LN的差值为{fmt_ci('architecture_pre_ln')}。方括号为配对95\\%区间。")
-    fill['DECODE_ROWS']=by_model(lambda k:[f"{c['BLEU-4']:.2f}" for c in decoding[k]['candidates']]+[fmt_ci('search_'+k)])
+    widths=read(results/'beam_width.json')['models']
+    def width(k,i):
+        return widths[k]['rows'][i]['bleu4']
+    fill['DECODE_ROWS']=by_model(lambda k:[f"{c['BLEU-4']:.2f}" for c in decoding[k]['candidates']]
+                                  +[f"{width(k,i):.2f}" for i in (0,2)]+[fmt_ci('search_'+k)])
+    fill['WIDTH_TEXT']=(r"固定$\alpha=0.6$，束宽由4增至8时，单向注意力GRU、双向注意力GRU与Post-LN的验证BLEU-4分别变化"
+                        +'、'.join(f"{width(k,2)-width(k,1):+.2f}" for k in ['rnn_attention','bigru_attention','transformer'])
+                        +"分。束宽2和8仅用于验证对照，未重新选择测试策略。")
     tm=models['transformer']
     ratio=tm['metrics']['test_generation_seconds']/tm['greedy_metrics']['test_generation_seconds']
     fill['SEARCH_TEXT']=(f"Post-LN用选定策略生成千句的时间为贪心的{ratio:.2f}倍。"
@@ -189,35 +209,41 @@ def main(argv=None):
     fill['CHANGE_TEXT']=(f"Post-LN改写的{tf['changed']}句中，{tf['down']}句的F1下降，"
                          f"占{100*tf['down']/max(1,tf['changed']):.1f}\\%。搜索依据模型概率排序，无法直接保证参考句的语义得分。")
     grad=timing['transformer']; pre=timing['pre_ln']
-    valid_gap=pre['final_best']-grad['final_best']
-    fill['GRAD_TEXT']=(f"Post-LN与Pre-LN首轮裁剪比例为{grad['first_clip_percent']:.2f}\\%和{pre['first_clip_percent']:.2f}\\%，"
-                       f"全程对应{grad['clip_percent']:.2f}\\%和{pre['clip_percent']:.2f}\\%。"
-                       f"两者前20轮最佳验证BLEU-4分别为{grad['first_20_best']:.2f}与{pre['first_20_best']:.2f}。"
-                       f"全程最佳验证差值（Pre减Post）为{valid_gap:+.2f}分。首轮裁剪较少并不保证最终生成质量更高。")
+    fill['GRAD_TEXT']=(f"Post-LN和Pre-LN无预热时首轮裁剪率为{grad['first_clip_percent']:.2f}\\%和{pre['first_clip_percent']:.2f}\\%，"
+                       f"预热后为{warm[0][3]:.2f}\\%和{warm[1][3]:.2f}\\%。"
+                       "学习率控制更新步长，裁剪检查的是更新前的梯度范数，降低初始学习率并不保证减少裁剪。")
     rows={k:read(results/f'{k}_test_predictions.json')[:2] for k in PRIMARY}
     greedy=read(results/'transformer_greedy_test_predictions.json')[:2]
     simple=lambda s:r'\noindent '+esc(s)+r'\par'
-    fill['EXAMPLES']='\n'.join([simple('德语 0   '+bundle['raw']['test'][0]['de']),
-        simple('参考 0   '+bundle['raw']['test'][0]['en']),
-        simple('GRU   '+rows['rnn'][0]['prediction']),
-        simple('GRU+Attn   '+rows['rnn_attention'][0]['prediction'])])
+    fill['EXAMPLES']='\n'.join([simple('德语   '+bundle['raw']['test'][0]['de']),
+        simple('参考   '+bundle['raw']['test'][0]['en'])])
+    first={k:read((results if k in PRIMARY else results/'variants')/f'{k}_greedy_test_predictions.json')[0]
+           for k in ORDER}
+    fill['EXAMPLE_ROWS']=by_model(lambda k:[esc(first[k]['prediction']),f"{first[k]['bert_f1']:.3f}"])
     notes=read(ROOT/'report_analysis.json')
     exact=all([row['prediction'] for row in rows[k]]==notes['example_predictions'][k] for k in PRIMARY)
-    peaks={item['target']: item for item in alignment}
+    fill['EXAMPLE_NOTE']='各行使用相同前缀生成规则。逐句F1仅用于定位差异。'
+    if {k:v['prediction'] for k,v in first.items()}==notes['greedy_first']:
+        fill['EXAMPLE_NOTE']=("德语anstarrt表示凝视。GRU误加了喝东西的动作，Post-LN误译为排练。两种注意力GRU都译出looking at，"
+                              "比原词语气弱。Pre-LN用staring at最贴切。参考句原写作starring，计算指标时保留原文。")
+    peaks={item['target']:item for item in alignment}
     fill['ATTN_TEXT']='每行在源端有效位置上归一化。高权重只说明预测时的关联，不能单独证明译文准确。'
-    if exact and all(x in peaks for x in ('_orange','_hat','_looking')):
+    if all(x in peaks for x in ('_orange','_hat','_looking')):
         def peak(token):
             item=peaks[token]
             return esc(item['source'].lstrip('_'))+f"（{item['weight']:.3f}）"
-        fill['ATTN_TEXT']=(f"生成orange和hat时，权重峰值分别落在{peak('_orange')}和{peak('_hat')}。"
-            f"生成looking时峰值落在{peak('_looking')}。单向状态包含前文，不能把词尾子词单独译为“看”。"
-            "德语anstarrt有凝视之意，looking at弱化了动作强度。参考句原写作starring，评分保留原文。")
-    stability=read(results/'seed_stability.json')['models']
+        fill['ATTN_TEXT']=(f"生成orange、hat、looking时，峰值依次落在{peak('_orange')}、{peak('_hat')}和{peak('_looking')}。"
+            "单向隐状态包含前文，峰值落在词尾并不代表该子词单独表达整个动作。")
+    stability=read(results/'five_model_stability.json')['models']
     fill['SEED_ROWS']=table([[NAMES[k]]+[f"{r['BLEU-4']:.2f}" for r in stability[k]['runs']]
-        +[f"${stability[k]['mean']:.2f}\\pm {stability[k]['sample_std']:.2f}$"] for k in PRIMARY])
-    gap=[x['BLEU-4']-y['BLEU-4'] for x,y in zip(stability['transformer']['runs'],stability['rnn_attention']['runs'])]
-    fill['STABILITY_TEXT']=(f"三次运行中，Post-LN相对单向注意力GRU的验证优势为{min(gap):.2f}至{max(gap):.2f}分。"
-        "新增两个变体只在种子42上训练，配对区间不能代替重复训练。更换学习率、预热方式或语料后，排序仍可能改变。")
+        +[f"${stability[k]['mean']:.2f}\\pm {stability[k]['sample_std']:.2f}$"] for k in ORDER])
+    def paired_range(a,b):
+        diffs=[x['BLEU-4']-y['BLEU-4'] for x,y in zip(stability[a]['runs'],stability[b]['runs'])]
+        verdict='三次均领先' if min(diffs)>0 else ('三次均落后' if max(diffs)<0 else '排序随种子变化' if min(diffs)<0<max(diffs) else '存在平局')
+        return f"{min(diffs):+.2f}至{max(diffs):+.2f}分，{verdict}"
+    fill['STABILITY_TEXT']=(f"逐种子配对，双向相对单向注意力GRU为{paired_range('bigru_attention','rnn_attention')}。"
+        f"Pre-LN相对Post-LN为{paired_range('pre_ln','transformer')}。"
+        "三次训练只反映本设置下的波动，不能据此推断其他语料上的排名。")
     count=freq['train_sentences_containing']
     case=[simple('参考 1   '+bundle['raw']['test'][1]['en']),simple('贪心   '+greedy[1]['prediction']),
           simple('选定   '+rows['transformer'][1]['prediction'])]

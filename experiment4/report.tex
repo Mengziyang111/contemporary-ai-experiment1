@@ -178,11 +178,11 @@ Pre-LN&4头，前馈512&3,227,200&子层输入归一化\\\bottomrule
 \end{tabular}\end{table}
 五个模型的编码器和解码器各有两层，均从随机初始化训练。Post-LN比基础GRU多4.98\%参数。双向编码器与单向编码器输出同为256维，但双向模型总参数少6.30\%，结果同时受到方向和每向宽度影响。两种Transformer的初始权重逐项相同，保留相同的末端归一化。
 \subsection{训练和验证集选型}
-每批128句，dropout为0.2。采用AdamW，$\beta_1=0.9,\ \beta_2=0.999$，权重衰减$10^{-4}$。反向传播后先取消混合精度的梯度缩放，再按全局范数上限1裁剪。每组最多60轮，不做预热，学习率按余弦调度降至初值的10\%。每轮在全部1,014句上做贪心生成，以验证BLEU-4最高的轮次为准，同分选较低NLL。连续10轮不改善即停止。
+每批128句，dropout为0.2。采用AdamW，$\beta_1=0.9,\ \beta_2=0.999$，权重衰减$10^{-4}$。反向传播后先取消混合精度的梯度缩放，再按全局范数上限1裁剪。主实验最多60轮，不预热，学习率按余弦调度降至初值的10\%。每轮在全部1,014句上做贪心生成，以验证BLEU-4最高的轮次为准，同分选较低NLL。连续10轮不改善即停止。
 
-原三模型在种子42下各比较0.001和0.0005，再按选定学习率用种子43、44复核。新增两组消融沿用三个基线共同选中的0.001与种子42，检验固定设置下结构变化的效果。合计14次训练。所有模型统一以种子42的验证最优权重测试，另两个种子只用于验证稳定性。
+三个基线在种子42比较0.001和0.0005，均选中0.001。五个模型都在0.001下用种子42、43、44训练，合计18次主实验。另做两次20轮预热对照。只用种子42按验证集选定的权重测试，另外两个种子只复核验证集稳定性。
 
-比较结构时统一使用贪心解码。另在每个检查点上比较贪心和三种长度惩罚，按验证BLEU-4选定策略，同分优先较小束宽，再取较小$\alpha$。前次实验已观察原三模型的测试结果。本次新增结构和比较方案在变体测试前确定，没有按测试结果重新选轮次或参数。
+结构比较统一用贪心解码。各模型另按验证集BLEU-4在贪心与束宽4的三种长度惩罚中选择，同分优先小束宽和小$\alpha$。前次实验已评测五模型。本次补训、预热和束宽对照不参与测试选型。
 \subsection{指标和计时}
 测试集有1,000句。SacreBLEU使用13a分词、区分大小写和指数平滑，报告最高阶为1、2、4的语料级累计BLEU（0--100）。ROUGE-L按句计算F1再平均，不做词干化。BERTScore\cite{bert}使用指定的microsoft/deberta-large-mnli，第18层、默认慢分词器、无IDF和基线重缩放，报告平均F1。两种F1均为0--1。
 
@@ -199,7 +199,7 @@ Pre-LN & 36.97 & 39.38 & 40.79 & 40.79 & 39.49 \\
 \bottomrule\end{tabular}\end{table}
 \clearpage
 \subsection{学习率与收敛速度}
-\begin{table}[H]\centering\caption{种子42的八组训练。验证指标来自最佳贪心BLEU-4对应的同一轮}
+\begin{table}[H]\centering\caption{种子42的八组主实验。验证指标来自最佳贪心BLEU-4对应的同一轮}
 \begin{tabular}{lrrrrrr}\toprule 模型&初始LR&实际轮/最佳轮&验证BLEU&验证NLL&训练秒&秒/轮\\\midrule
 GRU & 0.001 & 60/52 & 24.96 & 2.244 & 322.0 & 5.37 \\
 GRU & 0.0005 & 60/57 & 22.72 & 2.347 & 321.7 & 5.36 \\
@@ -214,6 +214,8 @@ Pre-LN & 0.001 & 33/23 & 40.79 & 1.635 & 214.4 & 6.50 \\
 初始学习率从0.0005调至0.001，GRU、单向注意力GRU和Post-LN的最佳验证BLEU-4分别变化+2.24、+1.43、+1.42分。Post-LN的验证NLL在第47轮最低，BLEU-4为40.82，比第41轮的最佳值低0.94分。NLL使用真实前缀，BLEU还反映生成前缀中的错误如何累积。
 
 Pre-LN在240秒前停止，沿用已得最优值。表2统一取学习率0.001。120秒内，双向与单向注意力GRU相差+2.19分，Pre-LN与Post-LN相差-0.02分。延长观察至全程，GRU、单向注意力GRU与Post-LN的最佳验证值分别提高1.75、0.74、2.35分。前20轮沿用60轮调度。单向注意力GRU每轮耗时在5.51至12.60秒间波动，速度比较受当时负载等因素影响。两种Transformer早期表现接近。Pre-LN更早达到自身峰值，Post-LN在后续轮次仍有提升，短时排名不足以判断最终表现。
+\subsection{前三轮预热能否提高早期性能}
+种子42下，前三轮学习率依次为0.0001、0.00055、0.001，第4轮起与原60轮余弦曲线逐轮对齐。Post-LN与Pre-LN的首轮验证BLEU-4变化为-9.70、-10.65分。预热组前20轮最佳值分别为39.88、39.56，相对表2为+0.48、+0.07分。仅凭单种子前20轮无法判断收敛后的收益。
 \clearpage
 \subsection{固定解码下的结构消融}
 \begin{table}[H]\centering\caption{统一贪心解码的测试表现。数值保留三位小数，秒数为千句总耗时}
@@ -226,13 +228,13 @@ Pre-LN & 70.424 & 57.925 & 40.194 & 0.685 & 0.858 & 1.25 \\
 \bottomrule\end{tabular}\end{table}
 加入源端注意力使GRU的贪心BLEU-4提高10.23分。双向与单向注意力GRU的差值为+3.30 [+2.33, +4.37]，Pre-LN与Post-LN的差值为-0.83 [-1.70, +0.02]。方括号为配对95\%区间。
 \subsection{束搜索的收益与代价}
-\begin{table}[H]\centering\caption{验证BLEU-4与测试增益。B4表示束宽4。增益为选定策略减贪心的测试BLEU-4}
-\begin{tabular}{lrrrrl}\toprule 模型&贪心&B4(0)&B4(0.6)&B4(1)&增益 [95\%区间]\\\midrule
-GRU & 24.96 & 26.93 & 26.72 & 26.35 & +2.13 [+1.40, +2.85] \\
-GRU+Attn & 37.19 & 39.36 & 39.00 & 38.96 & +1.17 [+0.47, +1.96] \\
-Post-LN & 41.76 & 42.11 & 42.68 & 42.77 & +1.41 [+0.91, +1.94] \\
-BiGRU+Attn & 39.54 & 40.83 & 41.03 & 40.73 & +0.57 [-0.01, +1.18] \\
-Pre-LN & 40.79 & 41.22 & 41.61 & 41.97 & +0.96 [+0.45, +1.49] \\
+\begin{table}[H]\centering\caption{验证BLEU-4。B为束宽，括号内为$\alpha$。末列为测试集选定解码减贪心的差值}
+\begin{tabular}{@{}lrrrrrrl@{}}\toprule 模型&贪心&B4(0)&B4(0.6)&B4(1)&B2(0.6)&B8(0.6)&增益 [95\%区间]\\\midrule
+GRU & 24.96 & 26.93 & 26.72 & 26.35 & 26.01 & 27.40 & +2.13 [+1.40, +2.85] \\
+GRU+Attn & 37.19 & 39.36 & 39.00 & 38.96 & 38.12 & 39.64 & +1.17 [+0.47, +1.96] \\
+Post-LN & 41.76 & 42.11 & 42.68 & 42.77 & 42.35 & 42.53 & +1.41 [+0.91, +1.94] \\
+BiGRU+Attn & 39.54 & 40.83 & 41.03 & 40.73 & 40.49 & 41.06 & +0.57 [-0.01, +1.18] \\
+Pre-LN & 40.79 & 41.22 & 41.61 & 41.97 & 41.16 & 41.64 & +0.96 [+0.45, +1.49] \\
 \bottomrule\end{tabular}\end{table}
 \begin{table}[H]\centering\caption{各模型按验证集选定解码后的测试表现。第一列括号内为选定的长度惩罚指数}
 \begin{tabular}{lrrrrrr}\toprule 模型&BLEU-1&BLEU-2&BLEU-4&ROUGE-L&BERTScore&秒\\\midrule
@@ -242,9 +244,11 @@ Post-LN (1) & 72.221 & 60.062 & 42.433 & 0.703 & 0.871 & 2.41 \\
 BiGRU+Attn (0.6) & 70.346 & 57.847 & 40.119 & 0.687 & 0.863 & 0.65 \\
 Pre-LN (1) & 71.067 & 58.718 & 41.155 & 0.693 & 0.863 & 2.26 \\
 \bottomrule\end{tabular}\end{table}
+固定$\alpha=0.6$，束宽由4增至8时，单向注意力GRU、双向注意力GRU与Post-LN的验证BLEU-4分别变化+0.64、+0.03、-0.14分。束宽2和8仅用于验证对照，未重新选择测试策略。
+
 Post-LN用选定策略生成千句的时间为贪心的1.89倍。按表6的设置，单向注意力GRU相对GRU的BLEU-4变化为+9.28 [+7.97, +10.55]，Post-LN相对单向注意力GRU为+5.01 [+3.91, +6.08]。表4更适合单独比较架构。双向GRU的搜索增益区间包含零，尚不能确定束搜索对它有稳定收益。
 
-区间采用种子2026，以句对为单位有放回抽样2,000次。每次对同一批索引重算两组语料BLEU，再取差值的2.5\%和97.5\%分位数。区间只反映当前模型在测试句抽样下的波动，训练随机性另见第8页。
+以种子2026对测试句对有放回抽样2,000次，同一组索引重算两组语料BLEU，取差值的2.5\%和97.5\%分位数。该区间只反映测试抽样波动，训练随机性另见第8页。
 \clearpage
 \subsection{低频词和长句的误差}
 训练英文统一转小写，用连续英文字母及词内撇号切词，按出现次数分档。对每个词，在同一句预测与参考中取出现次数的较小值，分档累加并除以该档全部参考词次。这个词面召回率会漏掉同义替换，也不检查词序。
@@ -279,25 +283,35 @@ Pre-LN & 570 & 430 & 256 & 174 & 0 \\
 Post-LN改写的388句中，145句的F1下降，占37.4\%。搜索依据模型概率排序，无法直接保证参考句的语义得分。
 \clearpage
 \subsection{归一化位置与训练稳定性}
-\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/gradients.pdf}\caption{裁剪前的平均全局梯度范数及超过阈值1的批次占比，五个模型均按轮统计}\end{figure}
-Post-LN与Pre-LN首轮裁剪比例为6.61\%和3.08\%，全程对应0.16\%和0.09\%。两者前20轮最佳验证BLEU-4分别为39.40与39.49。全程最佳验证差值（Pre减Post）为-0.97分。首轮裁剪较少并不保证最终生成质量更高。
-\subsection{固定样例中的词元对齐与误译}
-\noindent 德语 0   Ein Mann mit einem orangefarbenen Hut, der etwas anstarrt.\par
-\noindent 参考 0   A man in an orange hat starring at something.\par
-\noindent GRU   A man in an orange hat is examining something.\par
-\noindent GRU+Attn   A man in an orange hat looking at something.\par
-\begin{figure}[H]\centering\includegraphics[width=.91\textwidth]{figures/attention.pdf}\caption{测试第0句。注意力GRU按实际生成前缀计算的权重，横轴下划线表示词前空格}\end{figure}
-生成orange和hat时，权重峰值分别落在orangefarbenen（0.892）和Hut（0.830）。生成looking时峰值落在rt（0.688）。单向状态包含前文，不能把词尾子词单独译为“看”。德语anstarrt有凝视之意，looking at弱化了动作强度。参考句原写作starring，评分保留原文。
+\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/gradients.pdf}\caption{无预热时各轮的平均全局梯度范数（裁剪前）和超过阈值1的批次占比}\end{figure}
+Post-LN和Pre-LN无预热时首轮裁剪率为6.61\%和3.08\%，预热后为22.03\%和21.15\%。学习率控制更新步长，裁剪检查的是更新前的梯度范数，降低初始学习率并不保证减少裁剪。
+\subsection{同一句德语，五个模型如何翻译}
+\noindent 德语   Ein Mann mit einem orangefarbenen Hut, der etwas anstarrt.\par
+\noindent 参考   A man in an orange hat starring at something.\par
+\begin{center}
+\begin{tabular}{@{}llr@{}}\toprule 模型&测试第0句的贪心译文&BERTScore F1\\\midrule
+GRU & A man in an orange hat is having a drink. & 0.825 \\
+GRU+Attn & A man with an orange hat looking at something. & 0.946 \\
+Post-LN & A man in an orange hat rehearsing something. & 0.896 \\
+BiGRU+Attn & A man with an orange hat is looking at something. & 0.915 \\
+Pre-LN & A man in an orange hat staring at something. & 0.988 \\
+\bottomrule\end{tabular}
+\end{center}
+德语anstarrt表示凝视。GRU误加了喝东西的动作，Post-LN误译为排练。两种注意力GRU都译出looking at，比原词语气弱。Pre-LN用staring at最贴切。参考句原写作starring，计算指标时保留原文。
+\begin{figure}[H]\centering\includegraphics[width=.91\textwidth]{figures/attention.pdf}\caption{单向注意力GRU沿贪心译文前缀计算的权重。下划线表示词前空格}\end{figure}
+生成orange、hat、looking时，峰值依次落在orangefarbenen（0.895）、Hut（0.869）和rt（0.561）。单向隐状态包含前文，峰值落在词尾并不代表该子词单独表达整个动作。
 \clearpage
 \section{讨论}
 \subsection{哪些结论在重复训练后仍成立}
-\begin{table}[H]\centering\caption{三个基线固定学习率后的最佳验证BLEU-4，最后一列为均值与样本标准差}
+\begin{table}[H]\centering\caption{五模型固定学习率下的最佳验证BLEU-4，末列为均值与样本标准差}
 \begin{tabular}{lrrrr}\toprule 模型&种子42&种子43&种子44&均值$\pm$标准差\\\midrule
 GRU & 24.96 & 25.83 & 25.35 & $25.38\pm 0.44$ \\
 GRU+Attn & 37.19 & 37.17 & 37.98 & $37.45\pm 0.46$ \\
 Post-LN & 41.76 & 41.66 & 42.51 & $41.98\pm 0.47$ \\
+BiGRU+Attn & 39.54 & 39.69 & 39.34 & $39.52\pm 0.18$ \\
+Pre-LN & 40.79 & 41.73 & 42.07 & $41.53\pm 0.66$ \\
 \bottomrule\end{tabular}\end{table}
-三次运行中，Post-LN相对单向注意力GRU的验证优势为4.48至4.57分。新增两个变体只在种子42上训练，配对区间不能代替重复训练。更换学习率、预热方式或语料后，排序仍可能改变。
+逐种子配对，双向相对单向注意力GRU为+1.36至+2.52分，三次均领先。Pre-LN相对Post-LN为-0.97至+0.08分，排序随种子变化。三次训练只反映本设置下的波动，不能据此推断其他语料上的排名。
 \subsection{犬种名称为何容易丢失}
 \noindent 参考 1   A Boston Terrier is running on lush green grass in front of a white fence.\par
 \noindent 贪心   A boston terrier is walking across a white and green fence.\par
@@ -307,7 +321,7 @@ Post-LN用束搜索恢复了草地和白围栏，却把正确的犬种改成body
 \section{实验总结}
 在约293万至323万参数下，Post-LN的选定解码测试BLEU-4最高，达到42.43。固定贪心解码，双向编码相对单向注意力GRU为+3.30分，区间完全高于零。Pre-LN相对Post-LN为-0.83分，区间包含零，差异方向尚不确定。
 
-提交包保留每轮日志、验证选择、逐句预测和复算脚本。重新训练时，只有配置、数据、源码及最佳权重校验通过才跳过。只存在历史指标时自动归档并重训。数据集和权重不随包提交。
+提交包的code目录保存代码、逐轮日志与预测。README给出无权重核验和从头训练方法。
 \begin{thebibliography}{9}
 \bibitem{luong} Luong T, et al. \href{https://aclanthology.org/D15-1166/}{Effective Approaches to Attention-based Neural Machine Translation}. EMNLP, 2015.
 \bibitem{bi} Bahdanau D, Cho K, Bengio Y. \href{https://arxiv.org/abs/1409.0473}{Neural Machine Translation by Jointly Learning to Align and Translate}. ICLR, 2015.

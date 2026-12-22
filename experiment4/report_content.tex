@@ -65,11 +65,11 @@ Pre-LN&4头，前馈512&3,227,200&子层输入归一化\\\bottomrule
 \end{tabular}\end{table}
 五个模型的编码器和解码器各有两层，均从随机初始化训练。Post-LN比基础GRU多4.98\%参数。双向编码器与单向编码器输出同为256维，但双向模型总参数少6.30\%，结果同时受到方向和每向宽度影响。两种Transformer的初始权重逐项相同，保留相同的末端归一化。
 \subsection{训练和验证集选型}
-每批128句，dropout为0.2。采用AdamW，$\beta_1=0.9,\ \beta_2=0.999$，权重衰减$10^{-4}$。反向传播后先取消混合精度的梯度缩放，再按全局范数上限1裁剪。每组最多60轮，不做预热，学习率按余弦调度降至初值的10\%。每轮在全部1,014句上做贪心生成，以验证BLEU-4最高的轮次为准，同分选较低NLL。连续10轮不改善即停止。
+每批128句，dropout为0.2。采用AdamW，$\beta_1=0.9,\ \beta_2=0.999$，权重衰减$10^{-4}$。反向传播后先取消混合精度的梯度缩放，再按全局范数上限1裁剪。主实验最多60轮，不预热，学习率按余弦调度降至初值的10\%。每轮在全部1,014句上做贪心生成，以验证BLEU-4最高的轮次为准，同分选较低NLL。连续10轮不改善即停止。
 
-原三模型在种子42下各比较0.001和0.0005，再按选定学习率用种子43、44复核。新增两组消融沿用三个基线共同选中的0.001与种子42，检验固定设置下结构变化的效果。合计14次训练。所有模型统一以种子42的验证最优权重测试，另两个种子只用于验证稳定性。
+三个基线在种子42比较0.001和0.0005，均选中0.001。五个模型都在0.001下用种子42、43、44训练，合计18次主实验。另做两次20轮预热对照。只用种子42按验证集选定的权重测试，另外两个种子只复核验证集稳定性。
 
-比较结构时统一使用贪心解码。另在每个检查点上比较贪心和三种长度惩罚，按验证BLEU-4选定策略，同分优先较小束宽，再取较小$\alpha$。前次实验已观察原三模型的测试结果。本次新增结构和比较方案在变体测试前确定，没有按测试结果重新选轮次或参数。
+结构比较统一用贪心解码。各模型另按验证集BLEU-4在贪心与束宽4的三种长度惩罚中选择，同分优先小束宽和小$\alpha$。前次实验已评测五模型。本次补训、预热和束宽对照不参与测试选型。
 \subsection{指标和计时}
 测试集有1,000句。SacreBLEU使用13a分词、区分大小写和指数平滑，报告最高阶为1、2、4的语料级累计BLEU（0--100）。ROUGE-L按句计算F1再平均，不做词干化。BERTScore\cite{bert}使用指定的microsoft/deberta-large-mnli，第18层、默认慢分词器、无IDF和基线重缩放，报告平均F1。两种F1均为0--1。
 
@@ -82,7 +82,7 @@ Pre-LN&4头，前馈512&3,227,200&子层输入归一化\\\bottomrule
 \bottomrule\end{tabular}\end{table}
 \clearpage
 \subsection{学习率与收敛速度}
-\begin{table}[H]\centering\caption{种子42的八组训练。验证指标来自最佳贪心BLEU-4对应的同一轮}
+\begin{table}[H]\centering\caption{种子42的八组主实验。验证指标来自最佳贪心BLEU-4对应的同一轮}
 \begin{tabular}{lrrrrrr}\toprule 模型&初始LR&实际轮/最佳轮&验证BLEU&验证NLL&训练秒&秒/轮\\\midrule
 @@RUN_ROWS@@
 \bottomrule\end{tabular}\end{table}
@@ -90,6 +90,8 @@ Pre-LN&4头，前馈512&3,227,200&子层输入归一化\\\bottomrule
 @@CURVE_TEXT@@
 
 @@TIME_TEXT@@
+\subsection{前三轮预热能否提高早期性能}
+@@WARMUP_TEXT@@
 \clearpage
 \subsection{固定解码下的结构消融}
 \begin{table}[H]\centering\caption{统一贪心解码的测试表现。数值保留三位小数，秒数为千句总耗时}
@@ -98,17 +100,19 @@ Pre-LN&4头，前馈512&3,227,200&子层输入归一化\\\bottomrule
 \bottomrule\end{tabular}\end{table}
 @@PAIR_TEXT@@
 \subsection{束搜索的收益与代价}
-\begin{table}[H]\centering\caption{验证BLEU-4与测试增益。B4表示束宽4。增益为选定策略减贪心的测试BLEU-4}
-\begin{tabular}{lrrrrl}\toprule 模型&贪心&B4(0)&B4(0.6)&B4(1)&增益 [95\%区间]\\\midrule
+\begin{table}[H]\centering\caption{验证BLEU-4。B为束宽，括号内为$\alpha$。末列为测试集选定解码减贪心的差值}
+\begin{tabular}{@{}lrrrrrrl@{}}\toprule 模型&贪心&B4(0)&B4(0.6)&B4(1)&B2(0.6)&B8(0.6)&增益 [95\%区间]\\\midrule
 @@DECODE_ROWS@@
 \bottomrule\end{tabular}\end{table}
 \begin{table}[H]\centering\caption{各模型按验证集选定解码后的测试表现。第一列括号内为选定的长度惩罚指数}
 \begin{tabular}{lrrrrrr}\toprule 模型&BLEU-1&BLEU-2&BLEU-4&ROUGE-L&BERTScore&秒\\\midrule
 @@SELECTED_ROWS@@
 \bottomrule\end{tabular}\end{table}
+@@WIDTH_TEXT@@
+
 @@SEARCH_TEXT@@
 
-区间采用种子2026，以句对为单位有放回抽样2,000次。每次对同一批索引重算两组语料BLEU，再取差值的2.5\%和97.5\%分位数。区间只反映当前模型在测试句抽样下的波动，训练随机性另见第8页。
+以种子2026对测试句对有放回抽样2,000次，同一组索引重算两组语料BLEU，取差值的2.5\%和97.5\%分位数。该区间只反映测试抽样波动，训练随机性另见第8页。
 \clearpage
 \subsection{低频词和长句的误差}
 训练英文统一转小写，用连续英文字母及词内撇号切词，按出现次数分档。对每个词，在同一句预测与参考中取出现次数的较小值，分档累加并除以该档全部参考词次。这个词面召回率会漏掉同义替换，也不检查词序。
@@ -131,16 +135,22 @@ Pre-LN&4头，前馈512&3,227,200&子层输入归一化\\\bottomrule
 @@CHANGE_TEXT@@
 \clearpage
 \subsection{归一化位置与训练稳定性}
-\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/gradients.pdf}\caption{裁剪前的平均全局梯度范数及超过阈值1的批次占比，五个模型均按轮统计}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/gradients.pdf}\caption{无预热时各轮的平均全局梯度范数（裁剪前）和超过阈值1的批次占比}\end{figure}
 @@GRAD_TEXT@@
-\subsection{固定样例中的词元对齐与误译}
+\subsection{同一句德语，五个模型如何翻译}
 @@EXAMPLES@@
-\begin{figure}[H]\centering\includegraphics[width=.91\textwidth]{figures/attention.pdf}\caption{测试第0句。注意力GRU按实际生成前缀计算的权重，横轴下划线表示词前空格}\end{figure}
+\begin{center}
+\begin{tabular}{@{}llr@{}}\toprule 模型&测试第0句的贪心译文&BERTScore F1\\\midrule
+@@EXAMPLE_ROWS@@
+\bottomrule\end{tabular}
+\end{center}
+@@EXAMPLE_NOTE@@
+\begin{figure}[H]\centering\includegraphics[width=.91\textwidth]{figures/attention.pdf}\caption{单向注意力GRU沿贪心译文前缀计算的权重。下划线表示词前空格}\end{figure}
 @@ATTN_TEXT@@
 \clearpage
 \section{讨论}
 \subsection{哪些结论在重复训练后仍成立}
-\begin{table}[H]\centering\caption{三个基线固定学习率后的最佳验证BLEU-4，最后一列为均值与样本标准差}
+\begin{table}[H]\centering\caption{五模型固定学习率下的最佳验证BLEU-4，末列为均值与样本标准差}
 \begin{tabular}{lrrrr}\toprule 模型&种子42&种子43&种子44&均值$\pm$标准差\\\midrule
 @@SEED_ROWS@@
 \bottomrule\end{tabular}\end{table}
@@ -150,7 +160,7 @@ Pre-LN&4头，前馈512&3,227,200&子层输入归一化\\\bottomrule
 \section{实验总结}
 @@CONCLUSION@@
 
-提交包保留每轮日志、验证选择、逐句预测和复算脚本。重新训练时，只有配置、数据、源码及最佳权重校验通过才跳过。只存在历史指标时自动归档并重训。数据集和权重不随包提交。
+提交包的code目录保存代码、逐轮日志与预测。README给出无权重核验和从头训练方法。
 \begin{thebibliography}{9}
 \bibitem{luong} Luong T, et al. \href{https://aclanthology.org/D15-1166/}{Effective Approaches to Attention-based Neural Machine Translation}. EMNLP, 2015.
 \bibitem{bi} Bahdanau D, Cho K, Bengio Y. \href{https://arxiv.org/abs/1409.0473}{Neural Machine Translation by Jointly Learning to Align and Translate}. ICLR, 2015.

@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "dataset": {
+    "repository": "bentrevett/multi30k",
+    "revision": "4589883f3d09d4ef6361784e03f0ead219836469",
+    "direction": "de->en",
+    "files": {
+      "train.jsonl": {
+        "sha256": "de8a1bb324fcf14c44b17b2baee60304c9aba9e5f5889da8a955ffffebc71abb",
+        "rows": 29000,
+        "bytes": 4598515
+      },
+      "val.jsonl": {
+        "sha256": "f23e04140ebb001299365cd1d041da54c6cdd970b6eba64b7124242580f05e52",
+        "rows": 1014,
+        "bytes": 163562
+      },
+      "test.jsonl": {
+        "sha256": "0b997c04e05614fdca57c7997bb42822db69b4177d6dc96d80a5a6af8a758588",
+        "rows": 1000,
+        "bytes": 156307
+      }
+    },
+    "tokenizer_sha256": "3a0605d18579097eaccf04a4f1fef19c711426b316611c4a38ec9227400f8443",
+    "vocab_size": 8000,
+    "fit_split": "train only, both languages",
+    "preserve_case": true,
+    "truncation": false,
+    "max_token_lengths": {
+      "train": {
+        "de": 56,
+        "en": 50
+      },
+      "valid": {
+        "de": 50,
+        "en": 45
+      },
+      "test": {
+        "de": 41,
+        "en": 36
+      }
+    }
+  },
+  "vocab_size": 8000,
+  "source_sha256": {
+    "models.py": "1181d97d99686cd81c911b358f5b9cc4ddf8971a8aa9e783d3703858a00fed42",
+    "train.py": "a05665110d3c5ef00602ebce61e80e23a2bab8105cbe1136edeb0665b6b0880c",
+    "data.py": "72686766aa83b5d70a38d1946eee86ca6f80bd27170a416c1b317e89e797a3f5",
+    "warmup.py": "7e737db9a01a13b30036d0abf375da215fc1bdfa395f08ef52ec60a7d6b45568"
+  }
+}

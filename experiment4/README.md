@@ -2,9 +2,9 @@
 
 孟子阳，10245501476
 
-[实验报告](report.pdf) · [课程仓库](https://github.com/Mengziyang111/contemporary-ai-experiment1/tree/main/experiment4) · [逐项分析](results/analysis.json)
+[实验报告](report.pdf) · [课程仓库](https://github.com/Mengziyang111/contemporary-ai-experiment1/tree/main/experiment4)
 
-实验比较五种编码器和解码器组合。三个基线各跑两档学习率，在种子 42 选定学习率之后用 43 和 44 复核。双向 GRU 和 Pre-LN 各做一次配对实验，共 14 次训练。原始划分为 29,000 / 1,014 / 1,000，训练集两种语言共用一个 8,000 词元 BPE。
+实验比较五种编码器和解码器组合。三个基线各跑两档学习率，在种子 42 选定学习率之后用 43 和 44 复核。双向 GRU 和 Pre-LN 同样使用 42、43、44 三个种子。共 18 次主实验和 2 次固定 20 轮的预热对照。原始划分为 29,000 / 1,014 / 1,000，训练集两种语言共用一个 8,000 词元 BPE。
 
 ## 测试表现
 
@@ -16,26 +16,50 @@
 | BiGRU+Attention | 2,926,592 | 39.55 | 束宽 4，α=0.6 | 70.35 | 57.85 | 40.12 | 0.6868 | 0.8626 |
 | Pre-LN | 3,227,200 | 40.19 | 束宽 4，α=1 | 71.07 | 58.72 | 41.15 | 0.6931 | 0.8633 |
 
-架构对照使用贪心一列，种子 42、学习率 0.001、批大小 128、最多 60 轮，连续 10 轮不改善早停。最后一组指标使用各模型经验证集选定的解码策略。所有模型均从随机初始化训练。两个变体只跑一个种子，句级重采样不能估计重复训练的波动。
+架构对照使用贪心一列，种子 42、学习率 0.001、批大小 128、最多 60 轮，连续 10 轮不改善早停。最后一组指标使用各模型经验证集选定的解码策略。所有模型均从随机初始化训练。五模型在验证集上报告三个种子的最佳分数和样本标准差。测试集仅使用种子 42 的权重。新增的种子、预热与束宽实验均不改变原来选定的测试策略。
+
+## 补充实验结果
+
+| 模型 | 三种子最佳验证 BLEU-4 均值 ± 样本标准差 | 束宽 2 | 束宽 4 | 束宽 8 |
+|---|---:|---:|---:|---:|
+| GRU | 25.38 ± 0.44 | 26.01 | 26.72 | 27.40 |
+| GRU+Attention | 37.45 ± 0.46 | 38.12 | 39.00 | 39.64 |
+| BiGRU+Attention | 39.52 ± 0.18 | 40.49 | 41.03 | 41.06 |
+| Post-LN | 41.98 ± 0.47 | 42.35 | 42.68 | 42.53 |
+| Pre-LN | 41.53 ± 0.66 | 41.16 | 41.61 | 41.64 |
+
+均值列使用贪心解码。后三列固定种子 42、长度惩罚 0.6，在全部 1,014 个验证句上计算。双向编码在三个种子下均领先单向注意力 GRU。两种归一化方式的排序随种子变化。
+
+种子 42 下，前三轮预热使 Post-LN 和 Pre-LN 前 20 轮的最佳验证 BLEU-4 分别变化 +0.48 和 +0.07。这组短程实验不能说明训练结束后的收益。
 
 ## 安装与快速核验
 
-在解压目录或仓库的 `experiment4` 下运行。实测环境为 Windows、Python 3.13.9、RTX 4060 Laptop 8GB、PyTorch 2.7.1+cu126。其他平台请按本机环境安装相应 PyTorch，并使用对应的虚拟环境路径。
+解压后进入与 `report.pdf` 同级的目录。源码、实验记录和图表位于 `code/`。从 GitHub 克隆时进入 `experiment4/`，源码与 README 同级。以下 PowerShell 命令自动识别这两种布局。实测环境为 Windows、Python 3.13.9、RTX 4060 Laptop 8GB、PyTorch 2.7.1+cu126。其他平台请按本机环境安装相应 PyTorch，并使用对应的虚拟环境路径。
 
 ```powershell
+$src = if (Test-Path ./code/reproduce.py) { "./code" } else { "." }
 python -m venv .venv
 .venv/Scripts/python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cu126
 .venv/Scripts/python -m pip install -r requirements.txt
-.venv/Scripts/python reproduce.py --verify-only
+.venv/Scripts/python "$src/reproduce.py" --verify-only
 ```
 
-快速核验从固定版本的官方数据重建分词器，检查模型、恢复逻辑、14 份训练记录及选择规则，使用发布预测重算 BLEU、ROUGE-L、配对区间和分组统计，检查已保存的逐句 BERTScore F1 均值。首次需要联网获取 Multi30k。此模式无需模型权重，也不重新运行 DeBERTa。
+快速核验从固定版本的官方数据重建分词器，检查模型、恢复逻辑、20 份训练记录及选择规则、预热时的逐轮学习率、五模型各三种束宽的验证集 BLEU-4，使用发布预测重算 BLEU、ROUGE-L、配对区间和分组统计，检查已保存的逐句 BERTScore F1 均值。本地没有数据时需要联网获取 Multi30k。此模式无需模型权重，也不重新运行 DeBERTa。
+
+### 无法访问 Hugging Face 时
+
+安装依赖后，可在能联网的设备上取回以下原始文件。传输时请保留原始字节，避免转换换行符。
+
+1. 快速核验只需 [Multi30k 固定版本](https://huggingface.co/datasets/bentrevett/multi30k/tree/4589883f3d09d4ef6361784e03f0ead219836469) 的 `train.jsonl`、`val.jsonl` 和 `test.jsonl`。放入源码目录的 `data/`，或在复现命令后加 `--data-dir 数据所在目录`。程序校验文件摘要、原始划分和重建的分词器。
+2. 完整测试还需要 [DeBERTa 固定版本](https://huggingface.co/microsoft/deberta-large-mnli/tree/7296194b9009373def4f7c5dad292651e4b5cf4e) 的 `config.json`、`tokenizer_config.json`、`vocab.json`、`merges.txt` 和 `pytorch_model.bin`。放入源码目录的 `cache/deberta-large-mnli/`。五个文件齐全时直接校验本地内容，跳过下载。
+3. 使用上面的快速核验命令或下方完整命令。压缩包不含数据或权重。编译报告另需可用的 Tectonic 资源与中文字体。
 
 ## 从头复现
 
 ```powershell
-.venv/Scripts/python -u reproduce.py
-tectonic ../output/experiment4/reproduced/report.tex
+$src = if (Test-Path ./code/reproduce.py) { "./code" } else { "." }
+.venv/Scripts/python -u "$src/reproduce.py" --output-dir ./reproduced_report
+tectonic ./reproduced_report/report.tex
 ```
 
 第一条命令依次准备数据、执行功能检查、训练、验证选型、下载评估模型、测试、复算并生成图表和 LaTeX。评估模型权重约 1.62 GB。第二条命令使用 Tectonic 编译 PDF。模板原始导言区和字体映射分别见 `report_template.tex` 和 `TeXGyreTermes.fontspec`。跨硬件、库或系统负载时，分数和计时可能有变化。生成报告的定性分析会核对本次样例，原始输出不匹配时不会照搬已发布的错误描述。
@@ -44,19 +68,18 @@ tectonic ../output/experiment4/reproduced/report.tex
 
 固定学习率消融要求五个模型都使用种子 42 和学习率 0.001。如果在其他环境中有基线改选 0.0005，程序将保留训练与评估结果，并在配对分析前停止，以免把学习率变化误算为架构收益。等时表中若某个时间点还没有完整训练轮次，用短横线表示缺测。
 
-## 单独复现两个变体
+## 实验设计与记录位置
 
-已有发布基线时，可仅训练新增的两个模型。以下命令更新本地 `results/variants/`、分析与核验文件。默认的完整复现命令适合需要保留所有原文件的情况。
+以下路径相对源码目录。全部复现流程由 `reproduce.py` 串联，保留的发布记录可用于快速核验。
 
-```powershell
-.venv/Scripts/python prepare_data.py
-.venv/Scripts/python check_variants.py
-.venv/Scripts/python -u train_variants.py
-.venv/Scripts/python download_eval_model.py
-.venv/Scripts/python -u evaluate_variants.py
-.venv/Scripts/python analyze_results.py
-.venv/Scripts/python verify_results.py
-```
+| 对照 | 固定条件 | 输出 |
+|---|---|---|
+| `repeat_variants.py` | 双向 GRU 与 Pre-LN 各补种子 43、44，学习率 0.001，最多 60 轮，连续 10 轮无改善停止 | `results/variants/replicates/` 和 `results/five_model_stability.json` |
+| `warmup.py` | 两种 Transformer 均用种子 42。前三轮学习率 0.0001、0.00055、0.001，第 4 轮起恢复原 60 轮余弦曲线的同轮值。对照均取前 20 轮 | `results/warmup/` |
+| `beam_width.py` | 使用原验证最优权重，固定长度惩罚 0.6，比较束宽 2、4、8。束宽 4 必须匹配原验证记录 | `results/beam_width.json`，含逐句预测 |
+| 同句翻译 | 五个模型均用贪心解码，读取测试集索引 0，保留原始参考文本 | `results/` 与 `results/variants/` 下的 `*_greedy_test_predictions.json` |
+
+新增实验只比较质量。部分束宽评估与补训共用 GPU，其耗时不作为速度对照。报告的时间比较仅取原种子 42 主实验。
 
 双向编码器每向 128 维，按层拼接两个方向的终态后初始化单向解码器。相对单向注意力 GRU，参数少 6.30%。Pre-LN 把归一化移至残差分支输入，保留最后的 LayerNorm，初始张量与 Post-LN 逐项相同。变体使用同一训练循环并在单独的进程中切换工厂，额外记录变体文件的摘要。主实验的原始训练代码和哈希保留在包内。
 
@@ -67,5 +90,5 @@ tectonic ../output/experiment4/reproduced/report.tex
 - `results/summary.json`、`results/variants/summary.json` 保存五项测试指标及按句长分组的 BLEU。每个模型均保留选定解码与贪心解码的 1,000 条逐句结果，索引对应原始测试顺序。
 - BLEU 为大小写敏感、13a 分词、指数平滑的累计语料 BLEU，最高阶数 1/2/4。ROUGE-L 使用不做词干化的逐句 F1 平均。BERTScore 使用指定的 microsoft/deberta-large-mnli，默认第 18 层、无 IDF、无基线重缩放、默认慢分词器，取平均 F1。
 - `analyze_results.py` 对等时预算只计完整训练轮次，排除验证和写盘。词面召回按训练英文词频分档，句内对参考和预测中每个词的计数取较小值，再按词次汇总。改写分析仅统计文本变化的句子，F1 差值绝对值不超过 0.00001 记为持平。
-- `results/analysis.json` 中的 BLEU 差值使用种子 2026 和 2,000 组成对重采样。各次均从完整语料统计量重算 BLEU。主结果中的 ROUGE-L 和 BERTScore 区间使用逐句 F1 差值。此前版本已经评估过原三模型的测试集。
+- `results/analysis.json` 中的 BLEU 差值使用种子 2026 和 2,000 组成对重采样。各次均从完整语料统计量重算 BLEU。主结果中的 ROUGE-L 和 BERTScore 区间使用逐句 F1 差值。补充实验前已经评估过五模型的测试集。
 - `build_submission.py` 供发布时使用，需明确指定已逐页核查的报告目录。提交包按 SHA-256 清单校验，排除数据集、分词缓存、所有权重和虚拟环境。

@@ -19,6 +19,7 @@ def verify_training(folder, metadata):
     assert env['dataset']==metadata and not selection['test_used_for_selection']
     for name,digest in env['source_sha256'].items(): assert sha(ROOT/name)==digest, name
     for candidate in selection['candidates']:
+        assert candidate['config']['seed']==env['fixed_seed']
         run=folder/'runs'/candidate['run_id']
         assert read(run/'metrics.json')==candidate
         assert candidate['provenance']['dataset']==metadata
@@ -90,6 +91,71 @@ def verify_evaluation(results, bundle, selection, summary):
             assert np.allclose([delta.mean(),lo,hi],[reported['mean_difference'],reported['lower'],reported['upper']])
 
 
+def verify_extensions(results, bundle, primary, variants):
+    """Validate all new training schedules, seed matches and the 15 decoding outputs."""
+    meta = bundle['metadata']
+    stability = read(results/'five_model_stability.json')
+    baseline = read(results/'seed_stability.json')
+    assert set(stability['models']) == set(PRIMARY) | set(CONTROLS)
+    assert {k:v for k,v in stability.items() if k!='models'} == {k:v for k,v in baseline.items() if k!='models'}
+    for kind in PRIMARY:
+        assert stability['models'][kind] == baseline['models'][kind]
+    for kind in CONTROLS:
+        record = stability['models'][kind]
+        assert record['lr']==.001 and [r['seed'] for r in record['runs']]==[42,43,44]
+        control = next(x for x in variants['candidates'] if x['model_type']==kind)
+        scores = []
+        for row in record['runs']:
+            seed = row['seed']
+            item = control
+            if seed != 42:
+                directory = results/'variants'/'replicates'/f'seed{seed}'/kind
+                selection = verify_training(directory, meta)
+                assert len(selection['candidates'])==1
+                item = selection['candidates'][0]
+                assert item['provenance']==control['provenance']
+                assert item['parameters']==control['parameters']
+                assert item['config']==dict(control['config'], seed=seed)
+                assert item['epochs_completed']==60 or item['epochs_completed']==item['best_epoch']+10
+            assert item['best_epoch']==row['best_epoch'] and row['BLEU-4']==item['best_val_bleu4']
+            scores.append(item['best_val_bleu4'])
+        assert abs(np.mean(scores)-record['mean'])<1e-10
+        assert abs(np.std(scores,ddof=1)-record['sample_std'])<1e-10
+
+    for kind,control_dir,selection in [('transformer',results,primary),('pre_ln',results/'variants',variants)]:
+        directory = results/'warmup'/kind
+        warmed = verify_training(directory, meta)
+        assert len(warmed['candidates'])==1
+        candidate = warmed['candidates'][0]
+        reference = next(r for r in selection['candidates'] if r['model_type']==kind and r['config']['lr']==.001)
+        assert candidate['parameters']==reference['parameters']
+        assert candidate['epochs_completed']==20 and reference['epochs_completed']>=20
+        assert candidate['config']==dict(reference['config'],epochs=20,patience=20,
+                                        scheduler='linear 0.1/0.55/1 in epochs 1-3, original 60-epoch cosine from epoch 4')
+        def rates(folder):
+            with (folder/'runs'/candidate['run_id']/'history.csv').open() as f:
+                return [float(row['lr']) for row in csv.DictReader(f)]
+        assert np.allclose(rates(directory),[.0001,.00055,.001]+rates(control_dir)[3:20],rtol=1e-12,atol=0)
+
+    grid = read(results/'beam_width.json')
+    assert grid['split']=='valid' and grid['count']==1014 and not grid['for_selection']
+    assert grid['length_penalty']==.6 and grid['max_len']==80 and grid['batch_size']==64
+    assert set(grid['models'])==set(stability['models'])
+    for name, digest in grid['source_sha256'].items():
+        assert sha(ROOT/name)==digest
+    refs = [r['en'] for r in bundle['raw']['valid']]
+    for kind,item in grid['models'].items():
+        folder = results if kind in PRIMARY else results/'variants'
+        dec = read(folder/'decoding_selection.json')['models'][kind]
+        assert item['run']==dec['run'] and item['checkpoint_sha256']==dec['checkpoint_sha256']
+        assert [r['width'] for r in item['rows']]==[2,4,8]
+        for row in item['rows']:
+            assert len(row['predictions'])==1014 and row['seconds']>0
+            assert abs(BLEU().corpus_score(row['predictions'],[refs]).score-row['bleu4'])<1e-8
+        assert abs(item['rows'][1]['bleu4']-dec['candidates'][2]['BLEU-4'])<1e-6
+    assert len([p for p in results.rglob('history.csv') if 'record_archive' not in p.parts])==20
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--results-dir',type=Path,default=ROOT/'results')
@@ -132,10 +198,11 @@ def main(argv=None):
                 assert row['config'][k]==v, (ctrl,k)
         assert row['parameters']=={'bigru_attention':2926592,'pre_ln':3227200}[row['model_type']]
     verify_evaluation(folder, bundle, variants, report)
+    verify_extensions(results,bundle,selection,variants)
     assert read(results/'analysis.json')==compute(results,args.data_dir)
     output={'passed':True,'checks':['training and evaluation source hashes','official splits and train-only tokenizer',
-        'all 14 training histories and optional checkpoint hashes','validation-only LR/checkpoint/decoding winners',
-        'three-seed validation mean and sample SD','1000 ordered predictions for selected and greedy decoding',
+        'all 20 training histories and optional checkpoint hashes','validation-only LR/checkpoint/decoding winners',
+        'five-model three-seed validation mean and sample SD, warmup schedules and 15 beam-width outputs','1000 ordered predictions for selected and greedy decoding',
         'independent BLEU and ROUGE recomputation','BERTScore average F1','length groups and paired sentence bootstrap',
         'matched ablations, paired corpus BLEU, word frequency and time budgets']}
     output['verified_artifacts']={p.relative_to(results).as_posix():sha(p) for p in sorted(results.rglob('*'))

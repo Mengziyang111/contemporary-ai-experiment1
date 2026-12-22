@@ -26,12 +26,16 @@ def main():
     run('check_models.py')
     run('check_variants.py')
     run('check_reproduction.py')
+    run('check_ablation.py')
     if not args.verify_only:
         run('run_experiments.py', *common)
         run('train_variants.py', *common)
+        run('repeat_variants.py', *common)
+        run('warmup.py', *common)
         run('download_eval_model.py')
         run('evaluate.py', *common)
         run('evaluate_variants.py', *common)
+        run('beam_width.py', *common)
         run('analyze_results.py', *common)
     run('verify_results.py', *common)
     if not args.verify_only:

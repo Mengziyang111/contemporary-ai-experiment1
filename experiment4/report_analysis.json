@@ -13,5 +13,12 @@
       "A body of terrier is walking across lush green grass in front of a white fence."
     ]
   },
-  "greedy_case_1": "A boston terrier is walking across a white and green fence."
+  "greedy_case_1": "A boston terrier is walking across a white and green fence.",
+  "greedy_first": {
+    "rnn_attention": "A man with an orange hat looking at something.",
+    "rnn": "A man in an orange hat is having a drink.",
+    "transformer": "A man in an orange hat rehearsing something.",
+    "bigru_attention": "A man with an orange hat is looking at something.",
+    "pre_ln": "A man in an orange hat staring at something."
+  }
 }

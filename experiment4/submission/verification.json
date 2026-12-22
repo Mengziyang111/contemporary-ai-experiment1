@@ -1,14 +1,17 @@
 {
   "passed": true,
-  "zip_sha256": "7414956bc523350991e6c28a24f600a1c229a06edd72d160c78bbeab432e86f1",
-  "files_verified": 110,
+  "zip_sha256": "ad0d2c18935b2323126dd19f173d400fb1946770ff490c1ba7ac9c9124e2c8f9",
+  "files_verified": 146,
+  "training_histories": 20,
+  "five_model_checkpoint_replay": true,
   "real_first_epoch_from_weightless_package": true,
   "checks": [
-    "ZIP CRC and manifest",
+    "ZIP CRC, code/ and three root files, manifest",
     "no model/data payloads",
     "model functional checks for all five architectures",
-    "real first epoch for GRU, BiGRU+Attention and Pre-LN",
-    "12 reproduction regressions",
+    "all five real first epochs and validation BLEU-4 compared to original",
+    "10000 predictions and five metrics including DeBERTa recomputed with local checkpoints",
+    "12 reproduction regressions and two warmup resume tests",
     "fresh tokenizer recreation",
     "independent packaged result verification"
   ]
