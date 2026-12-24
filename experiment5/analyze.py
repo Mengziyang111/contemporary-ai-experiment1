@@ -53,5 +53,5 @@ if __name__=='__main__':
     p.add_argument('--out',type=Path,default=ROOT/'results')
     folder=p.parse_args().out
     stats=analyze(folder)
-    (folder/'analysis.json').write_text(json.dumps(stats,indent=2)+'\n',encoding='utf8')
+    (folder/'analysis.json').write_text(json.dumps(stats,indent=2)+'\n',encoding='utf8',newline='\n')
     print(stats)
