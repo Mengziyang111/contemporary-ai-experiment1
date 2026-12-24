@@ -1,6 +1,7 @@
 """Fold-local classifiers and missing-modality-aware probability fusion."""
 import numpy as np
 from scipy.optimize import minimize
+from scipy.special import softmax
 from scipy.sparse import hstack
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
@@ -53,7 +54,7 @@ def matrices(data, features, train, pred, keys):
         yield 'early',normalize(np.column_stack((txt,img)))
 
 
-def fit_predict(data, features, train, pred, choices=None):
+def fit_predict(data, features, train, pred, choices=None, contributions=None):
     """Every candidate sees the same fold and the same labels."""
     keys = HEADS if choices is None else tuple(choices)
     y = data['y'][train]
@@ -64,6 +65,13 @@ def fit_predict(data, features, train, pred, choices=None):
             clf.fit(x[:len(train)],y)
             assert clf.n_iter_[0]<500 and list(clf.classes_)==[0,1,2]
             scores[name,c] = clf.predict_proba(x[len(train):])
+            # Store the two linear logit contributions for the image permutation control.
+            if name=='early' and contributions is not None:
+                a,b = np.split(x[len(train):],2,axis=1)
+                u,w = np.split(clf.coef_,2,axis=1)
+                assert np.allclose((a*a).sum(1),.5) and np.allclose((b*b).sum(1),.5)
+                contributions.extend([a@u.T+clf.intercept_,b@w.T])
+                assert np.allclose(softmax(sum(contributions),axis=1),scores[name,c])
     return scores
 
 
@@ -87,7 +95,7 @@ def blend_text(heads,weights):
     return sum(w*heads[h] for h,w in weights.items())
 
 
-def fuse(text,image,prior,alpha=0.5,beta=0.,gate='fixed'):
+def fuse(text,image,prior,alpha=0.5,beta=0.,gate='fixed',joint=None,gamma=0.):
     """alpha is the image weight or, for entropy gating, the maximum image weight."""
     if text is None and image is None:
         raise ValueError('At least one input modality is required')
@@ -103,6 +111,10 @@ def fuse(text,image,prior,alpha=0.5,beta=0.,gate='fixed'):
         elif gate!='fixed':
             raise ValueError(gate)
         p = (1-a)*text+a*image
+        if gamma:
+            if joint is None:
+                raise ValueError('Joint probabilities required when gamma is positive')
+            p = (1-gamma)*p+gamma*joint
     adjusted = p / np.power(prior,beta)
     return adjusted/adjusted.sum(1,keepdims=True)
 
@@ -160,15 +172,23 @@ def fit_oof(data,features,dev):
         single[name] = max(BETA,key=lambda b:measures(y,fuse(p,None,prior,beta=b).argmax(1))['score'])
     params = dict(C=choices,brier=losses,weights=weights,grid=rows,selected=choose(rows),
                   single_beta=single,prior=prior.tolist())
-    return params,folds,t,v
+    candidates = []
+    for gamma in (0.,.25,.5,.75):
+        p = fuse(t,v,prior,**params['selected'],joint=heads['early'],gamma=gamma)
+        candidates.append(dict(gamma=gamma,**measures(y,p.argmax(1))))
+    winner = max(candidates,key=lambda m:m['score'])
+    params['hybrid'] = candidates
+    params['selected']['gamma'] = winner['gamma'] if winner['score']-candidates[0]['score']>=.005 else 0.
+    return params,folds,t,v,heads['early']
 
 
 def predict(data,features,fit,query,params,full=False):
-    heads = {h:p for (h,c),p in fit_predict(data,features,fit,query,params['C']).items()}
+    parts = []
+    heads = {h:p for (h,c),p in fit_predict(data,features,fit,query,params['C'],parts).items()}
     prior = np.bincount(data['y'][fit])/len(fit)
     t,v = blend_text(heads,params['weights']),heads['views']
     cfg = params['selected']
-    out = {'fusion':fuse(t,v,prior,**cfg)}
+    out = {'fusion':fuse(t,v,prior,joint=heads['early'],**cfg)}
     if full:
         out.update(heads)
         # Compare models with the same penalty and inputs except for the stated intervention.
@@ -181,9 +201,10 @@ def predict(data,features,fit,query,params,full=False):
         out['image_only']=fuse(None,v,prior,**cfg)
         out['text_tuned']=fuse(t,None,prior,beta=params['single_beta']['text'])
         out['image_tuned']=fuse(None,v,prior,beta=params['single_beta']['image'])
-        out['no_prior']=fuse(t,v,prior,**dict(cfg,beta=0))
+        out['no_prior']=fuse(t,v,prior,joint=heads['early'],**dict(cfg,beta=0))
+        out['late_selected']=fuse(t,v,prior,**dict(cfg,gamma=0))
         for gate in ('fixed','entropy'):
             local = choose([r for r in params['grid'] if r['gate']==gate])
             out[gate] = fuse(t,v,prior,**local)
         out['majority']=np.tile(prior,(len(query),1))
-    return out,t,v,prior
+    return out,t,v,prior,parts

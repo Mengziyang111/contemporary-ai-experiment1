@@ -1,0 +1,12 @@
+torch==2.7.1
+transformers==4.57.3
+tokenizers==0.22.1
+huggingface-hub==0.36.2
+safetensors==0.8.0
+numpy==2.5.0
+scipy==1.18.0
+scikit-learn==1.9.0
+threadpoolctl==3.6.0
+joblib==1.5.3
+Pillow==12.3.0
+regex==2026.12.10
