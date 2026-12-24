@@ -1,0 +1,9 @@
+weights/
+cache/
+*.zip
+__pycache__/
+*.pyc
+*.log
+*.npz
+.venv/
+data/
