@@ -1,5 +1,8 @@
 """Small offline regression tests for the main leakage and fusion failure modes."""
 import unittest
+import json
+from compare import mix, screen, weight
+from gate_models import fit_models, predict_models
 
 import numpy as np
 
@@ -45,6 +48,71 @@ class Checks(unittest.TestCase):
         r = measures(np.arange(3),np.array([0,1,1]))
         self.assertAlmostEqual(r['macro_f1'],(1+2/3)/3)
         self.assertAlmostEqual(r['accuracy'],2/3)
+
+
+    def test_dual_confidence(self):
+        t=np.array([[1/3]*3,[.8,.1,.1],[.9,.05,.05]])
+        v=np.array([[.8,.1,.1],[1/3]*3,[.9,.05,.05]])
+        cfg=dict(gate='dual',alpha=.5,beta=.45)
+        w=weight(t,v,cfg)
+        self.assertGreater(w[0],.999)
+        self.assertLess(w[1],.001)
+        self.assertAlmostEqual(w[2],.5)
+        np.testing.assert_allclose(w+weight(v,t,cfg),1)
+
+    def test_masked_adjustment(self):
+        t=np.array([[.2,.3,.5]])
+        prior=np.array([.25,.15,.6])
+        cfg={'gate':'offset','alpha':.6,'beta':0.,'mult':[1.2,2.,1.]}
+        for a,b in [(t,None),(None,t)]:
+            np.testing.assert_allclose(mix(a,b,prior,cfg),np.array([[.24,.6,.5]])/1.34)
+        with self.assertRaises(ValueError):
+            mix(None,None,prior,cfg)
+
+    def test_original_formula(self):
+        rng=np.random.default_rng(43)
+        t,v=rng.dirichlet(np.ones(3),(2,100))
+        prior=np.array([.25,.15,.6])
+        for gate in ['entropy','fixed']:
+            cfg=dict(gate=gate,alpha=.6,beta=.45)
+            np.testing.assert_allclose(mix(t,v,prior,cfg),fuse(t,v,prior,**cfg))
+
+    def test_screen_before_ranking(self):
+        baseline={'score':.70,'accuracy':.76}
+        rejected={'score':.72,'accuracy':.75}
+        accepted={'score':.71,'accuracy':.76}
+        self.assertIs(screen([rejected],baseline),baseline)
+        self.assertIs(screen([rejected,accepted],baseline),accepted)
+
+    def test_estimators_roundtrip(self):
+        rng=np.random.default_rng(42)
+        t,v=rng.dirichlet(np.ones(3),(2,180))
+        y=np.arange(180)%3
+        prior=np.bincount(y)/len(y)
+        p=fit_models(t,v,y)
+        before=predict_models(p,t,v,prior)
+        after=predict_models(json.loads(json.dumps(p)),t,v,prior)
+        for key in ['mlp','plain','balanced','cascade']:
+            np.testing.assert_array_equal(before[key],after[key])
+            np.testing.assert_allclose(before[key].sum(axis=1),1)
+            self.assertTrue((before[key]>=0).all())
+
+
+    def test_canonical_columns(self):
+        from fusion import HEADS, TEXT
+        from compare import compare
+        rng=np.random.default_rng(23)
+        heads={h:rng.dirichlet(np.ones(3),120) for h in HEADS}
+        cfg=dict(gate='entropy',alpha=.6,beta=.45)
+        info=dict(weights={k:.25 for k in TEXT},prior=[.3,.2,.5],
+                  best={'entropy':{'cfg':cfg}},selected={'cfg':cfg},
+                  singles=dict(text=cfg,image=cfg),
+                  meta=fit_models(heads['clean_cls'],heads['views'],np.arange(120)%3))
+        a=compare(heads,info)[0]
+        b=compare(dict(reversed(list(heads.items()))),info)[0]
+        self.assertEqual(list(a),list(b))
+        for key in a:
+            np.testing.assert_array_equal(a[key],b[key])
 
 
 if __name__=='__main__':

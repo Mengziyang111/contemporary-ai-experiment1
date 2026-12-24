@@ -1,118 +1,115 @@
-"""Rebuild grouped out-of-fold selection, holdout evaluation and test output."""
+"""Nested validation, diagnostics and deployment. Run from the experiment directory."""
 import os
 for key in ('OPENBLAS_NUM_THREADS','MKL_NUM_THREADS','OMP_NUM_THREADS'):
-    os.environ[key] = '2'
+    os.environ[key]='2'
 import argparse
 import csv
 import json
 from pathlib import Path
+import shutil
 
 import numpy as np
 from threadpoolctl import threadpool_limits
-from scipy.special import softmax
-from dataset import ROOT, LABELS, load, write_predictions
-from fusion import partitions, fit_oof, predict, measures, fuse
+from dataset import ROOT, LABELS, write_predictions
+from nested_heads import plans, read_features, predict_heads, build, cached, fingerprint
+from compare import select, compare, mix
+from fusion import measures, blend_text
+from analyze import analyze
 
 
 def dump(path,obj):
-    path.write_text(json.dumps(obj,ensure_ascii=False,indent=2,allow_nan=False)+'\n',encoding='utf8',newline='\n')
+    path.write_text(json.dumps(obj,indent=2,allow_nan=False)+'\n',encoding='utf8',newline='\n')
 
 
 def write_csv(path,head,rows):
     with path.open('w',newline='',encoding='utf8') as f:
-        writer = csv.writer(f)
-        writer.writerow(head)
-        writer.writerows(rows)
+        w=csv.writer(f)
+        w.writerow(head)
+        w.writerows(rows)
 
 
-def diagnostics(y,group,t,v,prior,cfg,parts):
-    fused = fuse(t,v,prior,joint=softmax(sum(parts),axis=1),**cfg).argmax(1)
-    blind = fuse(t,None,prior,**cfg).argmax(1)
-    a,b = fused==y,blind==y
-    rng = np.random.default_rng(2027)
-    _,g = np.unique(group,return_inverse=True)
-    n = int(g.max()+1)
-    deltas = []
-    for _ in range(2000):
-        counts = np.bincount(rng.integers(0,n,n),minlength=n)
-        idx = np.repeat(np.arange(len(y)),counts[g])
-        left,right = measures(y[idx],fused[idx]),measures(y[idx],blind[idx])
-        deltas.append([left[k]-right[k] for k in ('accuracy','macro_f1')])
-    shuffled = []
-    for _ in range(200):
-        perm = rng.permutation(len(v))
-        joint = softmax(parts[0]+parts[1][perm],axis=1)
-        labels = fuse(t,v[perm],prior,joint=joint,**cfg).argmax(1)
-        row = measures(y,labels)
-        shuffled.append([row['accuracy'],row['macro_f1']])
-    def band(x):
-        return np.quantile(x,[.025,.975],axis=0).tolist()
-    return dict(rescued=int((a&~b).sum()),hurt=int((b&~a).sum()),both_right=int((a&b).sum()),
-                both_wrong=int((~a&~b).sum()),paired_delta_ci=band(deltas),
-                shuffled_mean=np.mean(shuffled,0).tolist(),shuffled_interval=band(shuffled))
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('archive')
-    parser.add_argument('--out',type=Path,default=ROOT/'results')
-    modes = parser.add_mutually_exclusive_group()
-    modes.add_argument('--tune-only',action='store_true')
-    modes.add_argument('--frozen',action='store_true',
-                       help='Read published hyperparameters and refit without repeating the OOF search.')
-    args = parser.parse_args()
-    from encode import signature, FEATURES
-    data = load(args.archive)
-    with np.load(FEATURES,allow_pickle=False) as f:
-        assert f['signature'].item()==signature(data) and np.array_equal(f['ids'],data['ids'])
-        features = {k:f[k] for k in f.files if k not in ('ids','signature')}
-    out = args.out
-    out.mkdir(exist_ok=True,parents=True)
-    y,g,ids = data['y'],data['groups'],data['ids']
-    all_rows = np.arange(len(y))
-    dev,val = next(partitions(y,g,all_rows,5,42))
-    print('Development and validation',len(dev),len(val),np.bincount(y[dev]),np.bincount(y[val]))
-    probcols = ['text_'+k for k in LABELS]+['image_'+k for k in LABELS]+['joint_'+k for k in LABELS]
-    if args.frozen:
-        if out.resolve()==(ROOT/'results').resolve():
-            raise ValueError('Use --out with a separate directory when reusing published hyperparameters')
-        params = json.loads((ROOT/'results/selection.json').read_text(encoding='utf8'))
-        assert params['dataset_sha256']==data['digest']
-        with (ROOT/'results/split.csv').open() as stream:
-            rows = list(csv.DictReader(stream))
-        assert [r['guid'] for r in rows]==list(ids[:len(y)])
-        assert val.tolist()==[i for i,r in enumerate(rows) if r['inner_fold']=='-1']
-        dump(out/'selection.json',params)
+def run(a):
+    if a.out.resolve()==(ROOT/'results').resolve():
+        raise ValueError('Use an output folder separate from the published results.')
+    data,features=read_features(a.archive)
+    y,ids=data['y'],data['ids']
+    a.out.mkdir(exist_ok=True,parents=True)
+    head_dir=ROOT/'cache/heads'
+    if a.frozen:
+        manifest=json.loads((ROOT/'results/selection.json').read_text(encoding='utf8'))
+        assert data['digest']==manifest['dataset_sha256']
+        if not a.predict_only:
+            shutil.copyfile(ROOT/'results/oof.csv',a.out/'oof.csv')
     else:
-        params,folds,ot,ov,oj = fit_oof(data,features,dev)
-        params['dataset_sha256'] = data['digest']
-        dump(out/'selection.json',params)
-        write_csv(out/'split.csv',['guid','group','inner_fold'],zip(ids,g,folds))
-        write_csv(out/'oof.csv',['guid','truth']+probcols,
-                  ([ids[i],LABELS[y[i]],*ot[j],*ov[j],*oj[j]] for j,i in enumerate(dev)))
-    cfg = params['selected']
-    print('Frozen',params['C'],params['weights'],cfg,flush=True)
-    if args.tune_only:
+        if not a.reuse_heads:
+            build(data,features,head_dir)
+        stamp=fingerprint()
+        manifest={'dataset_sha256':data['digest'],'models':{}}
+    records,inner_rows=[],[]
+    outer=np.full(len(y),-1)
+    columns=[]
+    probcols=[m+'_'+k for m in ['text','image'] for k in LABELS]
+    for num,dev,q,inner in plans(data):
+        columns.append(inner)
+        if num!='full':
+            outer[q]=int(num)
+            if a.predict_only:
+                continue
+        print('Evaluate',num,len(dev),len(q),flush=True)
+        if a.frozen:
+            info=manifest['models'][num]
+            assert info['prior']==(np.bincount(y[dev])/len(dev)).tolist()
+            heads=predict_heads(data,features,dev,q,info['C'])
+        else:
+            oo,heads,c,loss=cached(head_dir,num,dev,q,inner,stamp)
+            info,ot,ov=select(oo,y[dev])
+            info.update(C=c,brier=loss)
+            manifest['models'][num]=info
+            inner_rows.extend([num,ids[i],int(inner[i]),*ot[j],*ov[j]] for j,i in enumerate(dev))
+        cfg=info['selected']['cfg']
+        print('Selected',cfg,flush=True)
+        if num=='full':
+            t=blend_text(heads,info['weights'])
+            v=heads['views']
+            dist=mix(t,v,np.asarray(info['prior']),cfg)
+            write_predictions(data,dist.argmax(1),a.out/'test_without_label.txt')
+            write_csv(a.out/'test_scores.csv',['guid',*LABELS,*probcols],
+                      ([ids[i],*dist[j],*t[j],*v[j]] for j,i in enumerate(q)))
+            print('Test counts',np.bincount(dist.argmax(1),minlength=3))
+            continue
+        scores,t,v,weights,mlp=compare(heads,info)
+        if num=='0':
+            methods=list(scores)
+        assert list(scores)==methods
+        preds=np.column_stack([p.argmax(1) for p in scores.values()])
+        for j,i in enumerate(q):
+            records.append((int(i),[ids[i],num,LABELS[y[i]],*[LABELS[k] for k in preds[j]],
+                                    *t[j],*v[j],weights[j],mlp[j]]))
+    if a.predict_only:
         return
-    probs,t,v,prior,parts = predict(data,features,dev,val,params,full=True)
-    metrics = {k:measures(y[val],p.argmax(1)) for k,p in probs.items()}
-    for k,m in metrics.items():
-        print(k,round(m['accuracy'],4),round(m['macro_f1'],4),round(m['f1'][1],4))
-    write_csv(out/'validation.csv',['guid','truth']+list(probs)+probcols,
-              ([ids[i],LABELS[y[i]],*[LABELS[p[j].argmax()] for p in probs.values()],*t[j],*v[j],*probs['early'][j]]
-               for j,i in enumerate(val)))
-    diag = diagnostics(y[val],g[val],t,v,prior,cfg,parts)
-    dump(out/'evaluation.json',dict(stats=data['stats'],labels=LABELS,dev=np.bincount(y[dev]).tolist(),
-                                    validation=np.bincount(y[val]).tolist(),metrics=metrics,diagnostics=diag))
-    query = np.arange(len(y),len(ids))
-    final,ft,fv,fp,final_parts = predict(data,features,all_rows,query,params)
-    predictions = final['fusion'].argmax(1)
-    write_predictions(data,predictions,out/'test_without_label.txt')
-    write_csv(out/'test_scores.csv',['guid',*LABELS]+probcols,
-              ([ids[i],*final['fusion'][j],*ft[j],*fv[j],*softmax(sum(final_parts)[j])] for j,i in enumerate(query)))
-    print('Test counts',np.bincount(predictions,minlength=3))
+    assert len(records)==len(y) and (outer>=0).all()
+    dump(a.out/'selection.json',manifest)
+    write_csv(a.out/'split.csv',['guid','group','outer',*[f'inner_{k}' for k in range(5)],'inner_full'],
+              zip(ids[:len(y)],data['groups'],outer,*columns))
+    if not a.frozen:
+        write_csv(a.out/'oof.csv',['model','guid','fold',*probcols],inner_rows)
+    write_csv(a.out/'validation.csv',['guid','fold','truth',*methods,*probcols,'weight','mlp_weight'],
+              (row for _,row in sorted(records)))
+    evaluation={'stats':data['stats'],'methods':methods,'labels':LABELS}
+    dump(a.out/'evaluation.json',evaluation)
+    analyze(a.out)
 
 
 if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('archive')
+    parser.add_argument('--out',type=Path,default=ROOT/'reproduced')
+    modes=parser.add_mutually_exclusive_group()
+    modes.add_argument('--reuse-heads',action='store_true',help='Use results of the last full base classifier fits.')
+    modes.add_argument('--frozen',action='store_true',help='Refit outer and deployment heads using published choices.')
+    parser.add_argument('--predict-only',action='store_true',help='With --frozen, only regenerate the two test files.')
+    args=parser.parse_args()
+    if args.predict_only and not args.frozen:
+        parser.error('--predict-only requires --frozen')
     with threadpool_limits(limits=2):
-        main()
+        run(args)
