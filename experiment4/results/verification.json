@@ -10,10 +10,11 @@
     "independent BLEU and ROUGE recomputation",
     "BERTScore average F1",
     "length groups and paired sentence bootstrap",
+    "all 10 validation probes, control replays and width contrasts",
     "matched ablations, paired corpus BLEU, word frequency and time budgets"
   ],
   "verified_artifacts": {
-    "analysis.json": "1cb443e147e8d1a18711c3fc9ad565a2dec045e93b28056fb4ecea2845df88b6",
+    "analysis.json": "b84e7bb98d1ab4228473ad146936b4de7073739f4e1d4d64d070767bf8bd113e",
     "beam_width.json": "85297a676ca7618e17f656970306b3d3eda276ab36ed79f9a8f824b9301c42a0",
     "decoding_selection.json": "a0e99cd8d5e9ef9cf06c8eda23bbdc46d56b3500a27ba444f9b0c34c121fadc5",
     "environment.json": "cbfe3441ce6ddea3da6a76024abf9ab5ab3aec294aee34a048e602b0ca107e5b",
@@ -76,6 +77,7 @@
     "summary_lexical.json": "077808453971c031862f4a83c1233d04bd1f0fb6dd60047196639ec455fcb01c",
     "transformer_greedy_test_predictions.json": "71b3f0905e2c156e6454b3c7154e5d8a4ce263300c2e20a5f623c3aa9a43c997",
     "transformer_test_predictions.json": "42842dee4bd5fb2f02680b707885fc44e8654e295f743fa2d9921a186fbd5524",
+    "validation_probes.json": "3855bce95e835df1d4dc0af9e275366a3373152c9d8e207b1e1eb3cf4712baa2",
     "variants/bigru_attention_greedy_test_predictions.json": "af120c0ca8d6cdfe21f2c2a6b2d3191d9ef31633c972772aabe3cd472ab26f9d",
     "variants/bigru_attention_test_predictions.json": "1798a15f6ed55dca6adc26cbced96e61ac28ce934c2c11932169daf8e2aea388",
     "variants/decoding_selection.json": "da53a653b442d7e67c594018f2641ef66217d684018b568b624c8ba16b400fc6",

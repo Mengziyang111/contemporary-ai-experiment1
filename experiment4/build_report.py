@@ -52,7 +52,7 @@ def budget_table(timing, chosen):
         if at120[i] is not None and at120[j] is not None:
             comparisons.append(f"{label}相差{at120[i]-at120[j]:+.2f}分")
     sentence='120秒内，'+'，'.join(comparisons)+'。' if comparisons else ''
-    fill['TIME_TEXT']=(note+"表2统一取学习率0.001。"+sentence+
+    fill['TIME_TEXT']=(note+""+sentence+
                        "延长观察至全程，GRU、单向注意力GRU与Post-LN的最佳验证值分别提高"
                        + '、'.join(f"{timing[k]['final_best']-timing[k]['first_20_best']:.2f}" for k in PRIMARY)
                        +f"分。前20轮沿用60轮调度。单向注意力GRU每轮耗时在{a:.2f}至{b:.2f}秒间波动，速度比较受当时负载等因素影响。")
@@ -139,7 +139,8 @@ def main(argv=None):
     lr_score={(c['model_type'],c['config']['lr']):c['best_val_bleu4'] for c in candidates}
     lr_diff='、'.join(f"{lr_score[k,.001]-lr_score[k,.0005]:+.2f}" for k in PRIMARY)
     fill['CURVE_TEXT']=(f"初始学习率从0.0005调至0.001，GRU、单向注意力GRU和Post-LN的最佳验证BLEU-4分别变化{lr_diff}分。"
-                        f"Post-LN的验证NLL在第{int(low['epoch'])}轮最低，BLEU-4为{low['val_bleu4']:.2f}，"
+                        )
+    fill['CURVE_INTERPRETATION']=(f"Post-LN的验证NLL在第{int(low['epoch'])}轮最低，BLEU-4为{low['val_bleu4']:.2f}，"
                         f"比第{chosen['transformer']['best_epoch']}轮的最佳值低{chosen['transformer']['best_val_bleu4']-low['val_bleu4']:.2f}分。"
                         "NLL使用真实前缀，BLEU还反映生成前缀中的错误如何累积。")
     fill.update(budget_table(timing, chosen))
@@ -170,25 +171,70 @@ def main(argv=None):
         return table(rows)
     fill['GREEDY_ROWS']=score_rows('greedy_metrics')
     fill['SELECTED_ROWS']=score_rows('metrics')
-    fill['PAIR_TEXT']=(f"加入源端注意力使GRU的贪心BLEU-4提高"
-                       f"{models['rnn_attention']['greedy_metrics']['BLEU-4']-models['rnn']['greedy_metrics']['BLEU-4']:.2f}分。"
-                       f"双向与单向注意力GRU的差值为{fmt_ci('architecture_bigru_attention')}，"
-                       f"Pre-LN与Post-LN的差值为{fmt_ci('architecture_pre_ln')}。方括号为配对95\\%区间。")
+    bi=models['bigru_attention']['greedy_metrics']
+    post=models['transformer']['greedy_metrics']
+    cost=post['test_generation_seconds']/bi['test_generation_seconds']
+    fill['PAIR_TEXT']=(f"固定贪心解码，GRU 加注意力的 BLEU-4 差值为 {fmt_ci('greedy_attention')}，"
+                       f"双向相对单向注意力 GRU 为 {fmt_ci('architecture_bigru_attention')}，"
+                       f"Pre-LN 相对 Post-LN 为 {fmt_ci('architecture_pre_ln')}。"
+                       f"Post-LN 比双向注意力 GRU 多 300,608 个参数，BLEU-4 变化为 {fmt_ci('greedy_transformer_vs_bi')}，"
+                       f"千句耗时为后者的 {cost:.2f} 倍。")
     widths=read(results/'beam_width.json')['models']
     def width(k,i):
         return widths[k]['rows'][i]['bleu4']
     fill['DECODE_ROWS']=by_model(lambda k:[f"{c['BLEU-4']:.2f}" for c in decoding[k]['candidates']]
                                   +[f"{width(k,i):.2f}" for i in (0,2)]+[fmt_ci('search_'+k)])
-    fill['WIDTH_TEXT']=(r"固定$\alpha=0.6$，束宽由4增至8时，单向注意力GRU、双向注意力GRU与Post-LN的验证BLEU-4分别变化"
-                        +'、'.join(f"{width(k,2)-width(k,1):+.2f}" for k in ['rnn_attention','bigru_attention','transformer'])
-                        +"分。束宽2和8仅用于验证对照，未重新选择测试策略。")
+    def display(ci):
+        return f"{ci['delta']:+.2f} [{ci['lower']:+.2f}, {ci['upper']:+.2f}]"
+    changes_width=analysis['width8_minus4_valid']
+    fill['WIDTH_TEXT']=(r"固定 $\alpha=0.6$，束宽从 4 增至 8 时，单向注意力 GRU 的验证 BLEU-4 变化为 "
+                        f"{display(changes_width['rnn_attention'])}，双向为 {display(changes_width['bigru_attention'])}，"
+                        f"Post-LN 为 {display(changes_width['transformer'])}。束宽 2 和 8 仅用于事后验证。")
     tm=models['transformer']
     ratio=tm['metrics']['test_generation_seconds']/tm['greedy_metrics']['test_generation_seconds']
-    fill['SEARCH_TEXT']=(f"Post-LN用选定策略生成千句的时间为贪心的{ratio:.2f}倍。"
-                         f"按表6的设置，单向注意力GRU相对GRU的BLEU-4变化为{fmt_ci('attention')}，"
-                         f"Post-LN相对单向注意力GRU为{fmt_ci('transformer')}。表4更适合单独比较架构。")
+    fill['SEARCH_TEXT']=(f"Post-LN 使用选定策略的千句耗时为贪心的 {ratio:.2f} 倍。"
+                         "束宽增加后模型能保留更多候选，但排序依据与 BLEU 的计算目标不同。")
     if paired['search_bigru_attention']['lower']<=0<=paired['search_bigru_attention']['upper']:
-        fill['SEARCH_TEXT']+="双向GRU的搜索增益区间包含零，尚不能确定束搜索对它有稳定收益。"
+        fill['SEARCH_TEXT']+="双向 GRU 的搜索增益区间包含零，尚不能确定它有稳定收益。"
+    comparisons=read(results/'summary.json')['paired_bootstrap']['comparisons']
+    value=comparisons['transformer_minus_rnn_attention']
+    def semantic(metric):
+        ci=value[metric]
+        return f"{ci['mean_difference']:+.4f} [{ci['lower']:+.4f}, {ci['upper']:+.4f}]"
+    fill['SEMANTIC_TEXT']=(f"各用选定策略，Post-LN 相对单向注意力 GRU 的 ROUGE-L 差值为 {semantic('rougeL')}，"
+                           f"BERTScore F1 差值为 {semantic('bert_f1')}。"
+                           "此时两个模型的长度惩罚也不同。若只考察结构，应看表 4。")
+    fill['TRADEOFF']=(f"若按千句批量翻译的耗时选择，双向注意力 GRU 值得考虑。"
+                      f"它用 {bi['test_generation_seconds']:.2f} 秒取得 {bi['BLEU-4']:.2f} 分，"
+                      f"Post-LN 用 {post['test_generation_seconds']:.2f} 秒取得 {post['BLEU-4']:.2f} 分，均为贪心解码。"
+                      "遇到犬种等低频名称，还需对照源文核查关键词。后续可以单独标注名称和动作，"
+                      "统计这些信息有多少被正确保留，检验整句指标掩盖了哪些局部错误。")
+    probes=read(results/'validation_probes.json')
+    scores=probes['summary']['bleu4']
+    preds=probes['predictions']
+    def triplet(text):
+        a=text.split()
+        return any(x==y==z for x,y,z in zip(a,a[1:],a[2:]))
+    def repeat_count(name):
+        return sum(triplet(text) for text in preds[name])
+    fill['PROBE_ROWS']=table([[NAMES[k]] + [f"{scores[k+'_'+m]:.2f}" for m in ('learned','uniform','shift')]
+                              +[repeat_count(k+'_'+m) for m in ('learned','shift')]
+                              for k in ('rnn_attention','bigru_attention')])
+    def avg_length(name):
+        return np.mean([len(s.split()) for s in preds[name]])
+    fill['PROBE_TEXT']=(f"单向模型的平均输出长度从 {avg_length('rnn_attention_learned'):.2f} 词变为错移后的 "
+                        f"{avg_length('rnn_attention_shift'):.2f} 词。错移后大量译句反复输出同一个词。"
+                        "位置匹配对已训练模型很重要，但长输出也增加重复机会。干预改变了推断时的输入分布，"
+                        "降幅包含后续错误的累积，不能当成从头训练注意力模型的净收益。")
+    best=max((42,43,44),key=lambda seed:scores[f'transformer_{seed}'])
+    diff=probes['summary']['paired'][f'ensemble_vs_{best}']
+    delta=scores['ensemble']-np.mean([scores[f'transformer_{i}'] for i in (42,43,44)])
+    boundary="差值区间包含零。" if diff['lower']<=0<=diff['upper'] else ""
+    fill['ENSEMBLE_TEXT']=("让三个 Post-LN 模型在相同译文前缀下分别屏蔽 PAD 和 BOS，"
+                           "对各自的下一词概率取算术平均并贪心生成。"
+                           f"验证 BLEU-4 为 {scores['ensemble']:.2f}，相对单模型均值为 {delta:+.2f} 分，"
+                           f"相对最优单体（种子 {best}）为 {display(diff)}。{boundary}"
+                           "参数总量增至 9,681,600。验证集已用于选轮，集成结果只作探索。")
     fill['FREQ_HEADER']=' & '.join(f"{label} ({row['reference_tokens']:,})"
         for label,row in zip(['未见','1--5','6--20','21及以上'],freq['bins']))
     fill['FREQ_ROWS']=by_model(lambda k:[f"{row['percent'][k]:.2f}" for row in freq['bins']])
@@ -243,14 +289,14 @@ def main(argv=None):
         return f"{min(diffs):+.2f}至{max(diffs):+.2f}分，{verdict}"
     fill['STABILITY_TEXT']=(f"逐种子配对，双向相对单向注意力GRU为{paired_range('bigru_attention','rnn_attention')}。"
         f"Pre-LN相对Post-LN为{paired_range('pre_ln','transformer')}。"
-        "三次训练只反映本设置下的波动，不能据此推断其他语料上的排名。")
+        "三次训练只反映当前设置下的波动。")
     count=freq['train_sentences_containing']
-    case=[simple('参考 1   '+bundle['raw']['test'][1]['en']),simple('贪心   '+greedy[1]['prediction']),
+    case=[simple('德语   '+bundle['raw']['test'][1]['de']),simple('参考   '+bundle['raw']['test'][1]['en']),simple('贪心   '+greedy[1]['prediction']),
           simple('选定   '+rows['transformer'][1]['prediction'])]
     case.append(f"训练英文中含Boston、terrier和连续短语Boston Terrier的句子数分别为"
                 f"{count['boston']}、{count['terrier']}和{count['boston terrier']}。")
     if exact and greedy[1]['prediction']==notes['greedy_case_1']:
-        case.append(f"Post-LN用束搜索恢复了草地和白围栏，却把正确的犬种改成body of terrier。"
+        case.append(f"德语原句给出了完整的 Boston Terrier。Post-LN 用束搜索恢复了草地和白围栏，却把正确的犬种改成 body of terrier。两种译文都把参考句中的 running 译成 walking。"
                     f"整句BERTScore从{greedy[1]['bert_f1']:.3f}升至{rows['transformer'][1]['bert_f1']:.3f}。"
                     "罕见名称的局部错误容易被其余短语的改善抵消。")
     fill['CASE_TEXT']='\n'.join(case)
@@ -262,8 +308,13 @@ def main(argv=None):
         body=body.replace('@@'+key+'@@',value)
     if '@@' in body:
         raise ValueError('Unresolved report fields')
-    preamble=(ROOT/'report_template.tex').read_text(encoding='utf8').split(r'\begin{document}')[0]+r'\begin{document}'
-    (out/'report.tex').write_text(preamble+body,encoding='utf8')
+    template=(ROOT/'report_template.tex').read_bytes()
+    header=template.split('本实验旨在'.encode())[0]
+    for old,new in [('实验报告标题','Seq2Seq 德英翻译实验报告'),('实验一：模型训练与评估','实验四：序列生成'),
+                    ('张三','孟子阳'),('2026000000','10245501476')]:
+        assert header.count(old.encode())==1
+        header=header.replace(old.encode(),new.encode())
+    (out/'report.tex').write_bytes(header+body.encode('utf8'))
     print('Built from verified histories and predictions:',out)
 
 

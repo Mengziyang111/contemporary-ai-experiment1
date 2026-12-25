@@ -24,7 +24,7 @@ def main():
     entries[ROOT/'report_analysis.json']='report_analysis.json'
     for p in (ROOT/'results').rglob('*'):
         if p.is_file() and p.suffix in ['.json','.csv'] and p.name!='validation_predictions.json' and 'record_archive' not in p.parts: entries[p]=p.relative_to(ROOT).as_posix()
-    for name in ('analysis.json','variants/summary.json','variants/selection.json','five_model_stability.json','beam_width.json','warmup/transformer/selection.json','warmup/pre_ln/selection.json'):
+    for name in ('analysis.json','validation_probes.json','variants/summary.json','variants/selection.json','five_model_stability.json','beam_width.json','warmup/transformer/selection.json','warmup/pre_ln/selection.json'):
         assert name in verification['verified_artifacts']
     assert {name[8:] for name in entries.values() if name.startswith('results/') and name!='results/verification.json'}==set(verification['verified_artifacts'])
     entries[pdf]='report.pdf';entries[out/'report.tex']='report.tex'

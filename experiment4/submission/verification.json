@@ -1,8 +1,10 @@
 {
   "passed": true,
-  "zip_sha256": "ad0d2c18935b2323126dd19f173d400fb1946770ff490c1ba7ac9c9124e2c8f9",
-  "files_verified": 146,
+  "zip_sha256": "ad244ade2e91e50636b683d3fa3428bfd2e2a024cdd1613393a9c8270f089d69",
+  "files_verified": 149,
   "training_histories": 20,
+  "validation_probe_replay": true,
+  "validation_predictions_replayed": 10140,
   "five_model_checkpoint_replay": true,
   "real_first_epoch_from_weightless_package": true,
   "checks": [

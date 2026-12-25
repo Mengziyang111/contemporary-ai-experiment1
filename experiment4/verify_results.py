@@ -199,11 +199,14 @@ def main(argv=None):
         assert row['parameters']=={'bigru_attention':2926592,'pre_ln':3227200}[row['model_type']]
     verify_evaluation(folder, bundle, variants, report)
     verify_extensions(results,bundle,selection,variants)
+    from validation_probes import verify as verify_probes
+    verify_probes(results, bundle)
     assert read(results/'analysis.json')==compute(results,args.data_dir)
     output={'passed':True,'checks':['training and evaluation source hashes','official splits and train-only tokenizer',
         'all 20 training histories and optional checkpoint hashes','validation-only LR/checkpoint/decoding winners',
         'five-model three-seed validation mean and sample SD, warmup schedules and 15 beam-width outputs','1000 ordered predictions for selected and greedy decoding',
         'independent BLEU and ROUGE recomputation','BERTScore average F1','length groups and paired sentence bootstrap',
+        'all 10 validation probes, control replays and width contrasts',
         'matched ablations, paired corpus BLEU, word frequency and time budgets']}
     output['verified_artifacts']={p.relative_to(results).as_posix():sha(p) for p in sorted(results.rglob('*'))
         if p.is_file() and p.suffix in ['.json','.csv'] and p.name not in ['verification.json','validation_predictions.json']

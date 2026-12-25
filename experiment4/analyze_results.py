@@ -132,9 +132,23 @@ def compute(results, data):
         pairs['search_'+kind] = (kind, kind+'_greedy')
     for kind, base in CONTROLS.items():
         pairs['architecture_'+kind] = (kind+'_greedy', base+'_greedy')
+    pairs['greedy_attention'] = ('rnn_attention_greedy', 'rnn_greedy')
+    pairs['greedy_transformer_vs_bi'] = ('transformer_greedy', 'bigru_attention_greedy')
+    width = read(results / 'beam_width.json')
+    valid = english('val')
+    assert len(valid) == 1014 and width['split'] == 'valid' and width['length_penalty'] == .6
+    hypotheses, scores, width_pairs = {}, {}, {}
+    for kind in ORDER:
+        for row in width['models'][kind]['rows']:
+            if row['width'] in (4, 8):
+                key = f"{kind}_{row['width']}"
+                hypotheses[key] = row['predictions']
+                scores[key] = row['bleu4']
+        width_pairs[kind] = (kind + '_8', kind + '_4')
     pairs['attention'] = ('rnn_attention','rnn')
     pairs['transformer'] = ('transformer','rnn_attention')
     return {'script_sha256': digest(Path(__file__)), 'resamples': N, 'seed': SEED,
+            'width8_minus4_valid': paired_bleu(valid, hypotheses, scores, width_pairs),
             'timing': timing, 'changes': changes, 'paired_corpus_bleu4': paired_bleu(refs, texts, expected, pairs),
             'frequency': frequency_analysis(train, refs, texts)}
 

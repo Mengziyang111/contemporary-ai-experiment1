@@ -111,96 +111,120 @@
 % ==========================================
 % 正文开始
 % ==========================================
-\begin{document}\begin{center}
-{\heiti\zihao{2} Seq2Seq 德英翻译实验报告}
-\vspace{0.5cm}
-\begin{tabular}{rlrl}
-课程名称： & 当代人工智能 & 实验名称： & 实验四：序列生成\\
-学生姓名： & 孟子阳 & 学生学号： & 10245501476\\
-\end{tabular}
+\begin{document}
+
+% ==========================================
+% 报告标题与基本信息
+% ==========================================
+\begin{center}
+    {\heiti\zihao{2} Seq2Seq 德英翻译实验报告}
+
+    \vspace{0.5cm}
+
+    \begin{tabular}{rlrl}
+        课程名称： & 当代人工智能 &
+        实验名称： & 实验四：序列生成 \\
+        学生姓名： & 孟子阳 &
+        学生学号： & 10245501476 \\
+    \end{tabular}
 \end{center}
-\noindent 代码仓库：\url{https://github.com/Mengziyang111/contemporary-ai-experiment1}\par
+
+\vspace{0.3cm}
+
+% ==========================================
 \section{实验目的}
-给定一句德语图像描述，模型需要生成语义一致的英文。本实验在Multi30k上比较五个参数量接近的模型，考察源端信息的访问方式和归一化位置如何影响学习速度，再用句长、词频和逐句预测解释束搜索带来的收益与错误。
+% ==========================================
+
+给定一条德语图像描述，生成语义一致的英文。实验比较参数量接近的五种模型，重点考察三件事。相同训练时间下谁学得更快？注意力的收益是否依赖权重放在正确的位置？增加搜索宽度或合并多次训练结果，能否改善翻译？
+
+代码仓库：\href{https://github.com/Mengziyang111/contemporary-ai-experiment1/tree/main/experiment4}{https://github.com/Mengziyang111/contemporary-ai-experiment1/tree/main/experiment4}
+
 \section{实验环境}
-Windows 11，Python 3.13.9，PyTorch 2.7.1+cu126，RTX 4060 Laptop GPU（8GB）。训练使用CUDA AMP FP16，生成和BERTScore使用FP32。CPU线程数4，cuDNN deterministic=True、benchmark=False。主实验seed=42，复核seed=43、44。跨平台可能有细微数值差异。完整环境、源码和数据摘要保存在environment.json。
+
+Windows 11，Python 3.13.9，PyTorch 2.7.1+cu126，RTX 4060 Laptop（8 GB）。训练使用混合精度 FP16，生成和 BERTScore 使用 FP32。CPU 线程数为 4，启用 cuDNN 确定性模式并关闭自动测速。主实验种子为 42，复核种子为 43 和 44。
+
 \section{实验原理}
-\subsection{自回归生成与GRU}
-给定源序列$x$，模型分解$p(y|x)=\prod_t p(y_t|y_{<t},x)$。GRU通过重置门$r_t$、更新门$z_t$平衡新信息与旧状态：
+
+\subsection{问题定义}
+
+模型将译文概率分解为 $p(y|x)=\prod_t p(y_t|y_{<t},x)$。GRU 的重置门 $r_t$ 控制候选状态读取多少历史，更新门 $z_t$ 控制保留多少旧信息。按 PyTorch 的计算顺序，
 \begin{equation}
 \begin{aligned}
-r_t&=\sigma(W_r x_t+U_rh_{t-1}+b_r),\quad z_t=\sigma(W_zx_t+U_zh_{t-1}+b_z),\\
+r_t&=\sigma(W_r x_t+U_rh_{t-1}+b_r),\qquad z_t=\sigma(W_zx_t+U_zh_{t-1}+b_z),\\
 \widetilde h_t&=\tanh(W_hx_t+b_h+r_t\odot(U_hh_{t-1}+b'_h)),\\
 h_t&=(1-z_t)\odot\widetilde h_t+z_t\odot h_{t-1}.
 \end{aligned}
 \end{equation}
-此处候选状态采用PyTorch GRU的门控约定。编码器的两层终态初始化两层解码器。无注意力模型仅通过此固定向量传递源信息。训练输入真实目标前缀（teacher forcing），推断输入模型生成前缀，两种输入分布不同，可能产生累计错误。
-\subsection{注意力对照}
-借鉴全局注意力\cite{luong}，对每个目标状态$s_t$查询所有有效源状态：
+基础 GRU 只把两层编码器的终态传给解码器。源句越长，需要压入终态的细节越多。加入全局注意力\cite{luong}后，解码器每一步都能以状态 $s_t$ 查询有效源位置的隐状态 $h_j$：
 \begin{equation}
-\alpha_{tj}=\frac{\exp(s_t^Th_j/\sqrt{256})}{\sum_{k\notin PAD}\exp(s_t^Th_k/\sqrt{256})},\qquad c_t=\sum_j\alpha_{tj}h_j.
+a_{tj}=\frac{\exp(s_t^\top h_j/\sqrt{256})}{\sum_{k\notin {\rm PAD}}\exp(s_t^\top h_k/\sqrt{256})},\qquad c_t=\sum_j a_{tj}h_j.
 \end{equation}
-将$[s_t;c_t]$映射到192维后预测。单向编码时，$h_j$只能看到源句前缀。双向变体借鉴Bahdanau等人\cite{bi}，将每个位置的正向和反向128维状态拼成256维。每层两个方向的终态也按层拼接，用于初始化该层单向解码器。两者的注意力与解码器结构相同。
-\clearpage
-\subsection{手写Transformer核心}
-模型按Transformer结构\cite{vaswani}搭建，各层的投影、遮罩和注意力运算由基础张量算子实现。每层完成Q/K/V投影、4头拆分、带遮罩的缩放点积、softmax、头拼接和输出投影：
-\begin{equation}
-\operatorname{Attention}(Q,K,V)=\operatorname{softmax}(QK^T/\sqrt{d_k}+M)V,\quad d_k=192/4=48.
-\end{equation}
-编码器依次做自注意力和逐位置前馈运算，解码器还会查询编码器输出。各子层先做残差相加，再做归一化，即$\operatorname{LN}(x+\operatorname{Dropout}(f(x)))$（post-norm），堆叠末端再加一次LayerNorm。前馈网络为$W_2\operatorname{ReLU}(W_1x+b_1)+b_2$。输入嵌入乘$\sqrt{192}$并加正弦位置编码。
-\begin{equation}
-PE_{p,2i}=\sin(p/10000^{2i/192}),\quad PE_{p,2i+1}=\cos(p/10000^{2i/192}).
-\end{equation}
-Pre-LN变体\cite{pre}将归一化移入各残差分支，即$x+\operatorname{Dropout}(f(\operatorname{LN}(x)))$。交叉注意力先归一化目标查询，键和值仍来自编码器。相同权重下，两种实现均与对应的PyTorch参考层核对了前向结果和参数梯度。
+将 $[s_t;c_t]$ 投影到 192 维后预测。单向编码器的 $h_j$ 只包含前缀。双向变体\cite{bi}将该位置前后两个方向的 128 维状态拼接。各层终态也按方向拼接，初始化同一层的单向解码器。
 
-源PAD在编码自注意力和交叉注意力中被屏蔽。目标PAD与严格上三角因果遮罩同时生效，使第$t$步不能读取未来目标。全被遮罩时返回零注意力以避免NaN。另检查了未来词扰动、补齐不变性和逐步解码。
-\subsection{优化目标与束搜索}
-训练交叉熵忽略PAD，标签平滑$\epsilon=0.1$，每个有效位置目标分布为$(1-\epsilon)\mathbf{1}_{y}+\epsilon/V$。图中的NLL另以未平滑目标计算：
+Transformer\cite{vaswani}用多头注意力直接联系不同位置。输入嵌入乘 $\sqrt{192}$ 并加正弦位置编码，令 $u=p/10000^{2i/192}$，第 $2i$、$2i+1$ 维分别取 $\sin u$、$\cos u$。每头的计算为
 \begin{equation}
-L_{\rm NLL}=-\frac{1}{N_{\rm token}}\sum_{i,t:y_{it}\ne PAD}\log p(y_{it}|y_{i,<t},x_i).
+{\rm Attention}(Q,K,V)={\rm softmax}\big(QK^\top/\sqrt{48}+M\big)V.
 \end{equation}
-贪心每步只保留最大概率词，束搜索保留$B=4$条候选。结束序列仅追加PAD且不再累加概率。最后用GNMT形式的长度惩罚\cite{wu}排序：
+每层先投影并拆成四头，再拼接各头结果并做输出投影。编码器使用自注意力，解码器另以目标状态查询源端。遮罩 $M$ 在源端屏蔽填充，在目标端同时屏蔽填充和未来位置。逐位置前馈网络将维度从 192 扩至 512，经 ReLU 后投影回 192。
+
+Post-LN 先做残差相加再归一化，写作 $\operatorname{LN}(x+f(x))$。Pre-LN\cite{pre} 改为 $x+f(\operatorname{LN}(x))$，其中 $f$ 包括 dropout。交叉注意力只对目标查询做前置归一化。两种结构在编码器与解码器末端均保留 LayerNorm。
+
+\subsection{优化目标}
+
+训练输入真实目标前缀，忽略填充，对有效位置使用平滑分布 $0.9\,\mathbf{1}_{y}+0.1/V$ 计算交叉熵。为比较不同轮次，另记录未平滑的平均负对数似然：
 \begin{equation}
-S(y)=\log p(y|x)\big/((5+|y|)/6)^\alpha,\qquad \alpha\in\{0,0.6,1.0\}.
+L_{\rm NLL}=-\frac{1}{N_{\rm token}}\sum_{i,t:y_{it}\ne {\rm PAD}}\log p(y_{it}|y_{i,<t},x_i).
 \end{equation}
-长度$|y|$包含EOS，不含BOS/PAD。实现按累计原始对数概率保留有限候选，长度惩罚只用于末端排序，因此是近似搜索。禁用PAD/BOS作为未结束序列的输出，EOS终止，上限80词元。五个模型使用相同规则。
+推断时使用模型已生成的前缀。贪心每步取最大概率词。束搜索按累计对数概率保留 $B$ 个候选，最后使用长度惩罚\cite{wu}排序：
+\begin{equation}
+S(y)=\log p(y|x)\big/((5+|y|)/6)^\alpha,\qquad \alpha\in\{0,0.6,1\}.
+\end{equation}
+生成时禁止输出 PAD、BOS。遇 EOS 结束，之后只补 PAD 且不再累计概率。长度包含 EOS，不含 BOS、PAD，上限 80 词元。长度惩罚无法挽回中途淘汰的候选。
+
 \section{实验方法}
-\subsection{数据与参数公平性}
-使用指定bentrevett/multi30k原始29,000/1,014/1,000划分，方向de$\rightarrow$en，不重划分、不去重、不截断。共享Byte-level BPE仅拟合训练集两种语言，词表8,000、保留大小写，PAD/UNK/BOS/EOS编号0/1/2/3，按批动态补齐。固定数据revision和文件SHA-256。空缓存重建的分词器摘要与记录一致。
-\clearpage
-\begin{table}[H]\centering\caption{配对设计。所有模型共享源、目标词嵌入及输出权重，嵌入维度192}
+
+\subsection{数据处理}
+
+采用指定的 Multi30k 德译英原始划分，训练、验证、测试分别为 29,000、1,014、1,000 句，不去重或截断。只在训练集两种语言上拟合共享的字节级 BPE，词表 8,000，保留大小写，按批补齐。PAD、UNK、BOS、EOS 的编号依次为 0、1、2、3。固定数据版本并核对文件和分词器摘要。
+
+\subsection{模型实现}
+
+\begin{table}[H]\centering\caption{编码器和解码器各两层。每个模型内部共享源词嵌入、目标词嵌入和输出权重}
 \begin{tabular}{llrl}\toprule 模型&编码器与解码器&参数量&核心比较\\\midrule
-GRU&单向256，解码256&3,074,048&固定终态\\
-GRU+Attn&单向256，解码256&3,123,200&逐步访问源端\\
-BiGRU+Attn&双向各128，解码256&2,926,592&上下文方向\\
-Post-LN&4头，前馈512&3,227,200&残差相加后归一化\\
-Pre-LN&4头，前馈512&3,227,200&子层输入归一化\\\bottomrule
+GRU&单向 256，解码 256&3,074,048&固定终态\\
+GRU+Attn&单向 256，解码 256&3,123,200&逐步访问源端\\
+BiGRU+Attn&双向各 128，解码 256&2,926,592&上下文方向\\
+Post-LN&4 头，前馈 512&3,227,200&相加后归一化\\
+Pre-LN&4 头，前馈 512&3,227,200&子层输入归一化\\\bottomrule
 \end{tabular}\end{table}
-五个模型的编码器和解码器各有两层，均从随机初始化训练。Post-LN比基础GRU多4.98\%参数。双向编码器与单向编码器输出同为256维，但双向模型总参数少6.30\%，结果同时受到方向和每向宽度影响。两种Transformer的初始权重逐项相同，保留相同的末端归一化。
-\subsection{训练和验证集选型}
-每批128句，dropout为0.2。采用AdamW，$\beta_1=0.9,\ \beta_2=0.999$，权重衰减$10^{-4}$。反向传播后先取消混合精度的梯度缩放，再按全局范数上限1裁剪。主实验最多60轮，不预热，学习率按余弦调度降至初值的10\%。每轮在全部1,014句上做贪心生成，以验证BLEU-4最高的轮次为准，同分选较低NLL。连续10轮不改善即停止。
+全部模型从随机初始化训练，嵌入维度均为 192。Post-LN 比基础 GRU 多 4.98\% 参数。双向比单向注意力 GRU 少 6.30\%，比较时方向与每向宽度同时变化。两种 Transformer 的初始张量逐项相同。手写多头注意力、位置编码、前馈与残差层，核对同权重下与 PyTorch 参考层的前向结果和参数梯度，并测试未来词扰动和填充不变性。
 
-三个基线在种子42比较0.001和0.0005，均选中0.001。五个模型都在0.001下用种子42、43、44训练，合计18次主实验。另做两次20轮预热对照。只用种子42按验证集选定的权重测试，另外两个种子只复核验证集稳定性。
+每批 128 句，dropout 为 0.2。采用 AdamW，$\beta_1=0.9$、$\beta_2=0.999$，权重衰减 $10^{-4}$。取消梯度缩放后按全局范数上限 1 裁剪。主实验最多 60 轮，学习率按余弦调度降至初值的 10\%。每轮计算完整验证集的贪心 BLEU-4，取最高轮，同分选较低 NLL，连续 10 轮不改善则早停。
 
-结构比较统一用贪心解码。各模型另按验证集BLEU-4在贪心与束宽4的三种长度惩罚中选择，同分优先小束宽和小$\alpha$。前次实验已评测五模型。本次补训、预热和束宽对照不参与测试选型。
-\subsection{指标和计时}
-测试集有1,000句。SacreBLEU使用13a分词、区分大小写和指数平滑，报告最高阶为1、2、4的语料级累计BLEU（0--100）。ROUGE-L按句计算F1再平均，不做词干化。BERTScore\cite{bert}使用指定的microsoft/deberta-large-mnli，第18层、默认慢分词器、无IDF和基线重缩放，报告平均F1。两种F1均为0--1。
+种子 42 下三个基线都选中学习率 0.001。五模型以此学习率各跑三个种子，加上三组 0.0005 对照，共 18 次主实验。另做两次预热实验。测试只用种子 42。
 
-训练时间含前向、反向、更新及GPU同步，排除验证和写盘。推断时间按每批64句测量，含加载和还原文本，反映批量吞吐，单句延迟需另测。
+结构对照统一贪心。另按验证 BLEU-4 从贪心和束宽 4 的三种长度惩罚中选优，同分优先小束宽和小 $\alpha$。补充实验不改变测试选择。
+
+SacreBLEU 使用 13a 分词、区分大小写和指数平滑，报告累计语料 BLEU-1、2、4（0 至 100）。ROUGE-L 不做词干化。BERTScore\cite{bert} 采用指定的 microsoft/deberta-large-mnli，默认第 18 层和慢分词器，不启用 IDF 或基线重缩放。两者均取逐句 F1 均值（0 至 1）。
+
 \section{实验结果与分析}
-\subsection{相同训练时间下的表现}
-\begin{table}[H]\centering\caption{预算内完成的轮次中最高验证BLEU-4。最后一列为同一调度前20轮最佳值}
-\begin{tabular}{lrrrrr}\toprule 模型&60秒&120秒&180秒&240秒&前20轮\\\midrule
+
+\subsection{定量结果}
+
+训练计时包含前向、反向、更新与 GPU 同步，排除验证和写盘。等时对照只计预算内的完整轮次。推断每批 64 句，包含加载与还原文本，测得的是千句批量耗时。
+
+\begin{table}[H]\centering\caption{学习率 0.001 下的最佳验证 BLEU-4。末列取原调度前 20 轮}
+\begin{tabular}{lrrrrr}\toprule 模型&60 秒&120 秒&180 秒&240 秒&前 20 轮\\\midrule
 GRU & 17.52 & 23.39 & 24.45 & 24.83 & 23.21 \\
 GRU+Attn & 33.77 & 36.44 & 36.57 & 37.19 & 36.44 \\
 Post-LN & 36.92 & 39.40 & 40.57 & 41.76 & 39.40 \\
 BiGRU+Attn & 34.79 & 38.63 & 39.21 & 39.54 & 39.02 \\
 Pre-LN & 36.97 & 39.38 & 40.79 & 40.79 & 39.49 \\
 \bottomrule\end{tabular}\end{table}
-\clearpage
-\subsection{学习率与收敛速度}
-\begin{table}[H]\centering\caption{种子42的八组主实验。验证指标来自最佳贪心BLEU-4对应的同一轮}
-\begin{tabular}{lrrrrrr}\toprule 模型&初始LR&实际轮/最佳轮&验证BLEU&验证NLL&训练秒&秒/轮\\\midrule
+Pre-LN在240秒前停止，沿用已得最优值。120秒内，双向与单向注意力GRU相差+2.19分，Pre-LN与Post-LN相差-0.02分。延长观察至全程，GRU、单向注意力GRU与Post-LN的最佳验证值分别提高1.75、0.74、2.35分。前20轮沿用60轮调度。单向注意力GRU每轮耗时在5.51至12.60秒间波动，速度比较受当时负载等因素影响。两种Transformer早期表现接近。Pre-LN更早达到自身峰值，Post-LN在后续轮次仍有提升，短时排名不足以判断最终表现。
+
+\begin{table}[H]\centering\caption{种子 42 的八组主实验。验证 NLL 和 BLEU-4 取自同一轮}
+\begin{tabular}{lrrrrrr}\toprule 模型&初始学习率&实际轮/最佳轮&验证 BLEU&验证 NLL&训练秒&秒/轮\\\midrule
 GRU & 0.001 & 60/52 & 24.96 & 2.244 & 322.0 & 5.37 \\
 GRU & 0.0005 & 60/57 & 22.72 & 2.347 & 321.7 & 5.36 \\
 GRU+Attn & 0.001 & 43/33 & 37.19 & 1.811 & 326.9 & 7.60 \\
@@ -210,15 +234,11 @@ Post-LN & 0.0005 & 60/53 & 40.33 & 1.613 & 341.9 & 5.70 \\
 BiGRU+Attn & 0.001 & 39/29 & 39.54 & 1.734 & 282.9 & 7.25 \\
 Pre-LN & 0.001 & 33/23 & 40.79 & 1.635 & 214.4 & 6.50 \\
 \bottomrule\end{tabular}\end{table}
-\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/curves.pdf}\caption{初始学习率0.001。左图虚线为训练NLL，实线为验证NLL。右图圆点标出最佳轮}\end{figure}
-初始学习率从0.0005调至0.001，GRU、单向注意力GRU和Post-LN的最佳验证BLEU-4分别变化+2.24、+1.43、+1.42分。Post-LN的验证NLL在第47轮最低，BLEU-4为40.82，比第41轮的最佳值低0.94分。NLL使用真实前缀，BLEU还反映生成前缀中的错误如何累积。
+初始学习率从0.0005调至0.001，GRU、单向注意力GRU和Post-LN的最佳验证BLEU-4分别变化+2.24、+1.43、+1.42分。
 
-Pre-LN在240秒前停止，沿用已得最优值。表2统一取学习率0.001。120秒内，双向与单向注意力GRU相差+2.19分，Pre-LN与Post-LN相差-0.02分。延长观察至全程，GRU、单向注意力GRU与Post-LN的最佳验证值分别提高1.75、0.74、2.35分。前20轮沿用60轮调度。单向注意力GRU每轮耗时在5.51至12.60秒间波动，速度比较受当时负载等因素影响。两种Transformer早期表现接近。Pre-LN更早达到自身峰值，Post-LN在后续轮次仍有提升，短时排名不足以判断最终表现。
-\subsection{前三轮预热能否提高早期性能}
 种子42下，前三轮学习率依次为0.0001、0.00055、0.001，第4轮起与原60轮余弦曲线逐轮对齐。Post-LN与Pre-LN的首轮验证BLEU-4变化为-9.70、-10.65分。预热组前20轮最佳值分别为39.88、39.56，相对表2为+0.48、+0.07分。仅凭单种子前20轮无法判断收敛后的收益。
-\clearpage
-\subsection{固定解码下的结构消融}
-\begin{table}[H]\centering\caption{统一贪心解码的测试表现。数值保留三位小数，秒数为千句总耗时}
+
+\begin{table}[H]\centering\caption{统一贪心解码的测试表现，耗时为生成 1,000 句的秒数}
 \begin{tabular}{lrrrrrr}\toprule 模型&BLEU-1&BLEU-2&BLEU-4&ROUGE-L&BERTScore&秒\\\midrule
 GRU & 58.457 & 43.268 & 26.022 & 0.558 & 0.789 & 0.33 \\
 GRU+Attn & 68.170 & 54.695 & 36.251 & 0.651 & 0.838 & 0.37 \\
@@ -226,17 +246,21 @@ Post-LN & 71.374 & 58.941 & 41.027 & 0.691 & 0.863 & 1.28 \\
 BiGRU+Attn & 69.994 & 57.342 & 39.548 & 0.679 & 0.853 & 0.41 \\
 Pre-LN & 70.424 & 57.925 & 40.194 & 0.685 & 0.858 & 1.25 \\
 \bottomrule\end{tabular}\end{table}
-加入源端注意力使GRU的贪心BLEU-4提高10.23分。双向与单向注意力GRU的差值为+3.30 [+2.33, +4.37]，Pre-LN与Post-LN的差值为-0.83 [-1.70, +0.02]。方括号为配对95\%区间。
-\subsection{束搜索的收益与代价}
-\begin{table}[H]\centering\caption{验证BLEU-4。B为束宽，括号内为$\alpha$。末列为测试集选定解码减贪心的差值}
-\begin{tabular}{@{}lrrrrrrl@{}}\toprule 模型&贪心&B4(0)&B4(0.6)&B4(1)&B2(0.6)&B8(0.6)&增益 [95\%区间]\\\midrule
+固定贪心解码，GRU 加注意力的 BLEU-4 差值为 +10.23 [+8.95, +11.36]，双向相对单向注意力 GRU 为 +3.30 [+2.33, +4.37]，Pre-LN 相对 Post-LN 为 -0.83 [-1.70, +0.02]。Post-LN 比双向注意力 GRU 多 300,608 个参数，BLEU-4 变化为 +1.48 [+0.48, +2.47]，千句耗时为后者的 3.10 倍。
+
+方括号内为配对 95\% 区间。在相应划分中按句有放回抽样 2,000 次，种子为 2026。两模型使用相同句子重算语料 BLEU-4 或逐句 F1 均值，取差值的 2.5\% 和 97.5\% 分位数。区间只描述给定预测的抽样波动。
+
+\begin{table}[H]\centering\caption{前六列分数为验证 BLEU-4。括号内为 $\alpha$。末列为测试集选定解码相对贪心的增益}
+\begin{tabular}{lrrrrrrl}\toprule 模型&贪心&B4(0)&B4(0.6)&B4(1)&B2(0.6)&B8(0.6)&增益 [95\% 区间]\\\midrule
 GRU & 24.96 & 26.93 & 26.72 & 26.35 & 26.01 & 27.40 & +2.13 [+1.40, +2.85] \\
 GRU+Attn & 37.19 & 39.36 & 39.00 & 38.96 & 38.12 & 39.64 & +1.17 [+0.47, +1.96] \\
 Post-LN & 41.76 & 42.11 & 42.68 & 42.77 & 42.35 & 42.53 & +1.41 [+0.91, +1.94] \\
 BiGRU+Attn & 39.54 & 40.83 & 41.03 & 40.73 & 40.49 & 41.06 & +0.57 [-0.01, +1.18] \\
 Pre-LN & 40.79 & 41.22 & 41.61 & 41.97 & 41.16 & 41.64 & +0.96 [+0.45, +1.49] \\
 \bottomrule\end{tabular}\end{table}
-\begin{table}[H]\centering\caption{各模型按验证集选定解码后的测试表现。第一列括号内为选定的长度惩罚指数}
+固定 $\alpha=0.6$，束宽从 4 增至 8 时，单向注意力 GRU 的验证 BLEU-4 变化为 +0.64 [+0.16, +0.98]，双向为 +0.03 [-0.26, +0.37]，Post-LN 为 -0.14 [-0.49, +0.16]。束宽 2 和 8 仅用于事后验证。
+
+\begin{table}[H]\centering\caption{按验证集选定解码后的测试表现。括号内为束宽 4 时的 $\alpha$}
 \begin{tabular}{lrrrrrr}\toprule 模型&BLEU-1&BLEU-2&BLEU-4&ROUGE-L&BERTScore&秒\\\midrule
 GRU (0) & 60.123 & 45.390 & 28.147 & 0.573 & 0.804 & 0.83 \\
 GRU+Attn (0) & 68.649 & 55.652 & 37.423 & 0.665 & 0.851 & 0.63 \\
@@ -244,15 +268,60 @@ Post-LN (1) & 72.221 & 60.062 & 42.433 & 0.703 & 0.871 & 2.41 \\
 BiGRU+Attn (0.6) & 70.346 & 57.847 & 40.119 & 0.687 & 0.863 & 0.65 \\
 Pre-LN (1) & 71.067 & 58.718 & 41.155 & 0.693 & 0.863 & 2.26 \\
 \bottomrule\end{tabular}\end{table}
-固定$\alpha=0.6$，束宽由4增至8时，单向注意力GRU、双向注意力GRU与Post-LN的验证BLEU-4分别变化+0.64、+0.03、-0.14分。束宽2和8仅用于验证对照，未重新选择测试策略。
+Post-LN 使用选定策略的千句耗时为贪心的 1.89 倍。束宽增加后模型能保留更多候选，但排序依据与 BLEU 的计算目标不同。双向 GRU 的搜索增益区间包含零，尚不能确定它有稳定收益。
 
-Post-LN用选定策略生成千句的时间为贪心的1.89倍。按表6的设置，单向注意力GRU相对GRU的BLEU-4变化为+9.28 [+7.97, +10.55]，Post-LN相对单向注意力GRU为+5.01 [+3.91, +6.08]。表4更适合单独比较架构。双向GRU的搜索增益区间包含零，尚不能确定束搜索对它有稳定收益。
+各用选定策略，Post-LN 相对单向注意力 GRU 的 ROUGE-L 差值为 +0.0386 [+0.0313, +0.0459]，BERTScore F1 差值为 +0.0199 [+0.0161, +0.0235]。此时两个模型的长度惩罚也不同。若只考察结构，应看表 4。
 
-以种子2026对测试句对有放回抽样2,000次，同一组索引重算两组语料BLEU，取差值的2.5\%和97.5\%分位数。该区间只反映测试抽样波动，训练随机性另见第8页。
-\clearpage
-\subsection{低频词和长句的误差}
-训练英文统一转小写，用连续英文字母及词内撇号切词，按出现次数分档。对每个词，在同一句预测与参考中取出现次数的较小值，分档累加并除以该档全部参考词次。这个词面召回率会漏掉同义替换，也不检查词序。
-\begin{table}[H]\centering\caption{验证集选定解码后的词面召回率（\%）。表头括号中为该档参考词次}
+\begin{table}[H]\centering\caption{五模型在固定学习率下的最佳贪心验证 BLEU-4，末列为均值和样本标准差}
+\begin{tabular}{lrrrr}\toprule 模型&种子 42&种子 43&种子 44&均值$\pm$标准差\\\midrule
+GRU & 24.96 & 25.83 & 25.35 & $25.38\pm 0.44$ \\
+GRU+Attn & 37.19 & 37.17 & 37.98 & $37.45\pm 0.46$ \\
+Post-LN & 41.76 & 41.66 & 42.51 & $41.98\pm 0.47$ \\
+BiGRU+Attn & 39.54 & 39.69 & 39.34 & $39.52\pm 0.18$ \\
+Pre-LN & 40.79 & 41.73 & 42.07 & $41.53\pm 0.66$ \\
+\bottomrule\end{tabular}\end{table}
+逐种子配对，双向相对单向注意力GRU为+1.36至+2.52分，三次均领先。Pre-LN相对Post-LN为-0.97至+0.08分，排序随种子变化。三次训练只反映当前设置下的波动。
+
+让三个 Post-LN 模型在相同译文前缀下分别屏蔽 PAD 和 BOS，对各自的下一词概率取算术平均并贪心生成。验证 BLEU-4 为 43.14，相对单模型均值为 +1.17 分，相对最优单体（种子 44）为 +0.63 [-0.07, +1.33]。差值区间包含零。参数总量增至 9,681,600。验证集已用于选轮，集成结果只作探索。
+
+\subsection{可视化分析}
+
+\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/curves.pdf}\caption{学习率 0.001 下的收敛曲线。左图虚线为训练 NLL，实线为验证 NLL。右图圆点为最佳轮}\end{figure}
+Post-LN的验证NLL在第47轮最低，BLEU-4为40.82，比第41轮的最佳值低0.94分。NLL使用真实前缀，BLEU还反映生成前缀中的错误如何累积。
+
+\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/gradients.pdf}\caption{无预热时各轮裁剪前的平均梯度范数及超过阈值 1 的批次比例}\end{figure}
+Post-LN和Pre-LN无预热时首轮裁剪率为6.61\%和3.08\%，预热后为22.03\%和21.15\%。学习率控制更新步长，裁剪检查的是更新前的梯度范数，降低初始学习率并不保证减少裁剪。
+
+为对照源词和动作，固定测试集索引 0 的句子，五模型均用贪心解码。以下保留数据中的原始拼写。
+
+\noindent 德语   Ein Mann mit einem orangefarbenen Hut, der etwas anstarrt.\par
+\noindent 参考   A man in an orange hat starring at something.\par
+\begin{table}[H]\centering\caption{同一条描述的五种贪心译文}
+\begin{tabular}{llr}\toprule 模型&英文译文&BERTScore F1\\\midrule
+GRU & A man in an orange hat is having a drink. & 0.825 \\
+GRU+Attn & A man with an orange hat looking at something. & 0.946 \\
+Post-LN & A man in an orange hat rehearsing something. & 0.896 \\
+BiGRU+Attn & A man with an orange hat is looking at something. & 0.915 \\
+Pre-LN & A man in an orange hat staring at something. & 0.988 \\
+\bottomrule\end{tabular}\end{table}
+德语anstarrt表示凝视。GRU误加了喝东西的动作，Post-LN误译为排练。两种注意力GRU都译出looking at，比原词语气弱。Pre-LN用staring at最贴切。参考句原写作starring，计算指标时保留原文。
+
+\begin{figure}[H]\centering\includegraphics[width=.91\textwidth]{figures/attention.pdf}\caption{单向注意力 GRU 沿贪心译文前缀计算的权重。下划线表示词前空格}\end{figure}
+生成orange、hat、looking时，峰值依次落在orangefarbenen（0.895）、Hut（0.869）和rt（0.561）。单向隐状态包含前文，峰值落在词尾并不代表该子词单独表达整个动作。
+
+热力图只能显示模型把权重放在哪里。为了检验这些位置是否重要，我冻结种子 42 的两种注意力 GRU，在全部 1,014 个验证句上贪心解码。第一种干预让所有有效源位置等权。第二种将当前步的权重循环右移 $\lfloor L/2\rfloor$ 位，$L$ 包含源端 BOS、EOS，不含 PAD。这保留当前前缀下的权重取值，但改变权重与隐状态的对应关系，后续生成的前缀也可能随之改变。
+
+\begin{table}[H]\centering\caption{固定权重下的注意力干预。重复句指有同一词连续出现至少三次的译句，按空白分词并区分大小写}
+\begin{tabular}{lrrrrr}\toprule 模型&原始 BLEU-4&等权 BLEU-4&错移 BLEU-4&原始重复句&错移重复句\\\midrule
+GRU+Attn & 37.19 & 5.06 & 0.72 & 0 & 448 \\
+BiGRU+Attn & 39.54 & 4.55 & 1.47 & 0 & 220 \\
+\bottomrule\end{tabular}\end{table}
+单向模型的平均输出长度从 12.27 词变为错移后的 56.15 词。错移后大量译句反复输出同一个词。位置匹配对已训练模型很重要，但长输出也增加重复机会。干预改变了推断时的输入分布，降幅包含后续错误的累积，不能当成从头训练注意力模型的净收益。
+
+\section{讨论}
+
+为解释不同模型容易漏掉哪些词，我把训练英文转为小写，用连续英文字母及词内撇号切词。逐句取预测和参考中每个词次数的较小值，按训练词频分档求和并除以该档参考词次。词面召回会漏掉同义改写，也不检查词序。
+\begin{table}[H]\centering\caption{选定解码的测试词面召回率（\%），括号内为参考词次}
 \begin{tabular}{lrrrr}\toprule 模型&未见 (129) & 1--5 (319) & 6--20 (567) & 21及以上 (10,892)\\\midrule
 GRU & 0.00 & 0.63 & 6.00 & 64.09 \\
 GRU+Attn & 0.00 & 2.82 & 22.22 & 72.19 \\
@@ -261,8 +330,9 @@ BiGRU+Attn & 0.00 & 5.64 & 26.10 & 73.98 \\
 Pre-LN & 0.00 & 7.84 & 31.22 & 74.56 \\
 \bottomrule\end{tabular}\end{table}
 在训练中出现1至5次的词共319个参考词次，基础GRU匹配2次，Post-LN匹配39次。后者在高频档能匹配75.49\%，低频档却只有12.23\%。同一低频档中，单向与双向注意力GRU分别命中9和18次，Pre-LN命中25次。
-\begin{table}[H]\centering\caption{按德语BPE长度分组的测试BLEU-4。长度扣除BOS和EOS，沿用选定解码}
-\begin{tabular}{lrrr}\toprule 模型&不超过15（661句）&16--25（294句）&26及以上（45句）\\\midrule
+
+\begin{table}[H]\centering\caption{选定解码的测试 BLEU-4，按扣除 BOS、EOS 的德语 BPE 长度分组}
+\begin{tabular}{lrrr}\toprule 模型&不超过 15（661 句）&16--25（294 句）&26 及以上（45 句）\\\midrule
 GRU & 34.60 & 21.97 & 12.11 \\
 GRU+Attn & 41.89 & 34.04 & 22.29 \\
 Post-LN & 46.40 & 39.42 & 28.73 \\
@@ -270,10 +340,10 @@ BiGRU+Attn & 44.29 & 37.07 & 25.25 \\
 Pre-LN & 45.88 & 37.40 & 25.19 \\
 \bottomrule\end{tabular}\end{table}
 加入注意力后，短、中、长三组的增益分别为+7.29、+12.07、+10.18分。长句中双向相对单向注意力GRU为+2.96分。该组仅45句，词汇难度和解码设置也会影响比较。
-\subsection{搜索改变了哪些译文}
-只比较改写的句子。将选定策略与贪心的逐句BERTScore F1作差，绝对值不超过$10^{-5}$记作持平，以排除数值微差。
-\begin{table}[H]\centering\caption{同一权重在1,000句测试集上的改写情况}
-\begin{tabular}{lrrrrr}\toprule 模型&未改写&改写&F1上升&F1下降&持平\\\midrule
+
+搜索也会引入新错误。只看选定策略与贪心译文不同的句子，将逐句 BERTScore F1 作差，绝对值不超过 $10^{-5}$ 记作持平。
+\begin{table}[H]\centering\caption{同一权重在 1,000 句测试集上的改写情况}
+\begin{tabular}{lrrrrr}\toprule 模型&未改写&改写&F1 上升&F1 下降&持平\\\midrule
 GRU & 310 & 690 & 457 & 233 & 0 \\
 GRU+Attn & 401 & 599 & 384 & 215 & 0 \\
 Post-LN & 612 & 388 & 243 & 145 & 0 \\
@@ -281,47 +351,23 @@ BiGRU+Attn & 481 & 519 & 327 & 192 & 0 \\
 Pre-LN & 570 & 430 & 256 & 174 & 0 \\
 \bottomrule\end{tabular}\end{table}
 Post-LN改写的388句中，145句的F1下降，占37.4\%。搜索依据模型概率排序，无法直接保证参考句的语义得分。
-\clearpage
-\subsection{归一化位置与训练稳定性}
-\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/gradients.pdf}\caption{无预热时各轮的平均全局梯度范数（裁剪前）和超过阈值1的批次占比}\end{figure}
-Post-LN和Pre-LN无预热时首轮裁剪率为6.61\%和3.08\%，预热后为22.03\%和21.15\%。学习率控制更新步长，裁剪检查的是更新前的梯度范数，降低初始学习率并不保证减少裁剪。
-\subsection{同一句德语，五个模型如何翻译}
-\noindent 德语   Ein Mann mit einem orangefarbenen Hut, der etwas anstarrt.\par
-\noindent 参考   A man in an orange hat starring at something.\par
-\begin{center}
-\begin{tabular}{@{}llr@{}}\toprule 模型&测试第0句的贪心译文&BERTScore F1\\\midrule
-GRU & A man in an orange hat is having a drink. & 0.825 \\
-GRU+Attn & A man with an orange hat looking at something. & 0.946 \\
-Post-LN & A man in an orange hat rehearsing something. & 0.896 \\
-BiGRU+Attn & A man with an orange hat is looking at something. & 0.915 \\
-Pre-LN & A man in an orange hat staring at something. & 0.988 \\
-\bottomrule\end{tabular}
-\end{center}
-德语anstarrt表示凝视。GRU误加了喝东西的动作，Post-LN误译为排练。两种注意力GRU都译出looking at，比原词语气弱。Pre-LN用staring at最贴切。参考句原写作starring，计算指标时保留原文。
-\begin{figure}[H]\centering\includegraphics[width=.91\textwidth]{figures/attention.pdf}\caption{单向注意力GRU沿贪心译文前缀计算的权重。下划线表示词前空格}\end{figure}
-生成orange、hat、looking时，峰值依次落在orangefarbenen（0.895）、Hut（0.869）和rt（0.561）。单向隐状态包含前文，峰值落在词尾并不代表该子词单独表达整个动作。
-\clearpage
-\section{讨论}
-\subsection{哪些结论在重复训练后仍成立}
-\begin{table}[H]\centering\caption{五模型固定学习率下的最佳验证BLEU-4，末列为均值与样本标准差}
-\begin{tabular}{lrrrr}\toprule 模型&种子42&种子43&种子44&均值$\pm$标准差\\\midrule
-GRU & 24.96 & 25.83 & 25.35 & $25.38\pm 0.44$ \\
-GRU+Attn & 37.19 & 37.17 & 37.98 & $37.45\pm 0.46$ \\
-Post-LN & 41.76 & 41.66 & 42.51 & $41.98\pm 0.47$ \\
-BiGRU+Attn & 39.54 & 39.69 & 39.34 & $39.52\pm 0.18$ \\
-Pre-LN & 40.79 & 41.73 & 42.07 & $41.53\pm 0.66$ \\
-\bottomrule\end{tabular}\end{table}
-逐种子配对，双向相对单向注意力GRU为+1.36至+2.52分，三次均领先。Pre-LN相对Post-LN为-0.97至+0.08分，排序随种子变化。三次训练只反映本设置下的波动，不能据此推断其他语料上的排名。
-\subsection{犬种名称为何容易丢失}
-\noindent 参考 1   A Boston Terrier is running on lush green grass in front of a white fence.\par
+
+以测试集索引 1 的句子为例，比较 Post-LN 的两种译文。
+
+\noindent 德语   Ein Boston Terrier läuft über saftig-grünes Gras vor einem weißen Zaun.\par
+\noindent 参考   A Boston Terrier is running on lush green grass in front of a white fence.\par
 \noindent 贪心   A boston terrier is walking across a white and green fence.\par
 \noindent 选定   A body of terrier is walking across lush green grass in front of a white fence.\par
 训练英文中含Boston、terrier和连续短语Boston Terrier的句子数分别为3、6和0。
-Post-LN用束搜索恢复了草地和白围栏，却把正确的犬种改成body of terrier。整句BERTScore从0.814升至0.895。罕见名称的局部错误容易被其余短语的改善抵消。
+德语原句给出了完整的 Boston Terrier。Post-LN 用束搜索恢复了草地和白围栏，却把正确的犬种改成 body of terrier。两种译文都把参考句中的 running 译成 walking。整句BERTScore从0.814升至0.895。罕见名称的局部错误容易被其余短语的改善抵消。
+
 \section{实验总结}
+
 在约293万至323万参数下，Post-LN的选定解码测试BLEU-4最高，达到42.43。固定贪心解码，双向编码相对单向注意力GRU为+3.30分，区间完全高于零。Pre-LN相对Post-LN为-0.83分，区间包含零，差异方向尚不确定。
 
-提交包的code目录保存代码、逐轮日志与预测。README给出无权重核验和从头训练方法。
+若按千句批量翻译的耗时选择，双向注意力 GRU 值得考虑。它用 0.41 秒取得 39.55 分，Post-LN 用 1.28 秒取得 41.03 分，均为贪心解码。遇到犬种等低频名称，还需对照源文核查关键词。后续可以单独标注名称和动作，统计这些信息有多少被正确保留，检验整句指标掩盖了哪些局部错误。
+
+提交包内的 README 说明如何从头复现。执行 \texttt{python code/reproduce.py --verify-only} 可在无权重时重算语料指标和区间，并核对保存的逐句 BERTScore 均值。
 \begin{thebibliography}{9}
 \bibitem{luong} Luong T, et al. \href{https://aclanthology.org/D15-1166/}{Effective Approaches to Attention-based Neural Machine Translation}. EMNLP, 2015.
 \bibitem{bi} Bahdanau D, Cho K, Bengio Y. \href{https://arxiv.org/abs/1409.0473}{Neural Machine Translation by Jointly Learning to Align and Translate}. ICLR, 2015.
