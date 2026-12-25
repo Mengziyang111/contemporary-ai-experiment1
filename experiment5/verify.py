@@ -17,6 +17,7 @@ LABELS = ['negative', 'neutral', 'positive']
 LABEL_INDEX = {label: i for i, label in enumerate(LABELS)}
 OUTER = ('0', '1', '2', '3', '4')
 MODELS = (*OUTER, 'full')
+REPEAT_SEEDS = (137, 2027)
 INNER = ('0', '1', '2', '3')
 PROB_COLS = [f'{mode}_{label}' for mode in ('text', 'image') for label in LABELS]
 GATES = ('fixed', 'entropy', 'dual', 'offset')
@@ -27,7 +28,8 @@ HEADS = (*TEXT, 'texts_cls', 'center', 'views', 'early')
 META = ('mlp', 'plain', 'balanced', 'cascade')
 METHODS = [*GATES, 'fusion', 'text_only', 'image_only', 'text_tuned', 'image_tuned',
            'no_prior', 'first_rule', 'fixed_rule', 'late_clip', 'no_flip', 'majority',
-           *HEADS, *META, 'no_tfidf', 'no_roberta', 'no_clip_text', 'no_sentiment']
+           *HEADS, *META, 'no_tfidf', 'no_roberta', 'no_clip_text', 'no_sentiment',
+           'plain_text_only', 'plain_image_only']
 
 
 def read_csv(path, columns):
@@ -54,6 +56,10 @@ def probabilities(row, columns):
 
 def entropy(values):
     return -sum(value * math.log(max(value, 1e-12)) for value in values) / math.log(3)
+
+
+def meta_features(t, v, ht, hv):
+    return (*t, *v, ht, hv, .5 * sum(abs(a - b) for a, b in zip(t, v)))
 
 
 def image_weight(gate, alpha, ht, hv):
@@ -161,6 +167,12 @@ def verify_grid(rows, info, model):
         assert len(loss) == len(C_GRID) and all(0 <= value <= 2 for value in loss), (model, head)
         assert info['C'][head] == C_GRID[loss.index(min(loss))], (model, head)
 
+    # The means used to fill a missing modality must be learned from these OOF rows.
+    feature_rows = [meta_features(t, v, ht, hv) for t, v, ht, hv, _ in rows]
+    means, = matrix([info['meta']['mean']], 1, 9)
+    for index, (actual, values) in enumerate(zip(means, zip(*feature_rows), strict=True)):
+        assert_close(actual, math.fsum(values) / len(feature_rows), f'{model}: OOF feature mean {index}')
+
 
 def verify_entry(actual, expected, context):
     assert actual['cfg'] == expected['cfg'], f'{context}: gate configuration'
@@ -168,7 +180,7 @@ def verify_entry(actual, expected, context):
         assert_close(actual[key], expected[key], f'{context}: {key}')
 
 
-def verify_splits(parts, validation, oof, ev):
+def verify_splits(parts, validation, oof, ev, models=MODELS):
     guids = [row['guid'] for row in parts]
     assert len(guids) == len(set(guids)) == ev['stats']['labeled'] == 4000
     assert all(re.fullmatch(r'[0-9]+', guid) for guid in guids), 'Invalid training GUID'
@@ -190,7 +202,7 @@ def verify_splits(parts, validation, oof, ev):
 
     inner_data = {}
     records = iter(oof)
-    for model in MODELS:
+    for model in models:
         assigned_inner = {}
         data = []
         labels_by_fold = {fold: Counter() for fold in INNER}
@@ -238,6 +250,24 @@ def linear(x, coefficients, intercepts):
                  for row, bias in zip(coefficients, intercepts))
 
 
+def standardized(t, v, ht, hv, center, scale):
+    features = meta_features(t, v, ht, hv)
+    return tuple((value - m) / s for value, m, s in zip(features, center, scale))
+
+
+def plain_predictor(meta):
+    center, scale = matrix([meta['mean'], meta['scale']], 2, 9)
+    assert all(value > 0 for value in scale), 'Invalid meta-model feature scale'
+    coef = matrix(meta['plain']['coef'], 3, 9)
+    intercept, = matrix([meta['plain']['intercept']], 1, 3)
+
+    def predict(t, v):
+        x = standardized(t, v, entropy(t), entropy(v), center, scale)
+        return linear(x, coef, intercept)
+
+    return predict
+
+
 def meta_predictor(meta, prior):
     mean, scale = matrix([meta['mean'], meta['scale']], 2, 9)
     assert all(value > 0 for value in scale), 'Invalid meta-model feature scale'
@@ -251,8 +281,7 @@ def meta_predictor(meta, prior):
         logistic[name] = matrix(params['coef'], count, 9), matrix([params['intercept']], 1, count)[0]
 
     def predict(t, v, ht, hv):
-        features = (*t, *v, ht, hv, .5 * sum(abs(a - b) for a, b in zip(t, v)))
-        x = tuple((value - m) / s for value, m, s in zip(features, mean, scale))
+        x = standardized(t, v, ht, hv, mean, scale)
         hidden = tuple(math.tanh(value) for value in linear((*x, 1.), input_weights, (0.,) * 8))
         weight = sigmoid(linear((*hidden, 1.), (output_weights,), (0.,))[0])
         mlp = adjust(interpolate(t, v, weight), prior, {'beta': .45})
@@ -275,6 +304,8 @@ def verify_validation(rows, info):
     gates.update(fusion=selected, no_prior=dict(selected, beta=0., mult=[1., 1., 1.]),
                  first_rule=simple_cfg('entropy', .6, .45), fixed_rule=simple_cfg('fixed', .5, .45))
     predict_meta = meta_predictor(info['meta'], prior)
+    predict_plain = plain_predictor(info['meta'])
+    mean_text, mean_image = info['meta']['mean'][:3], info['meta']['mean'][3:6]
     for row in rows:
         guid = row['guid']
         t, v = probabilities(row, PROB_COLS[:3]), probabilities(row, PROB_COLS[3:])
@@ -283,6 +314,8 @@ def verify_validation(rows, info):
         assert_close(float(row['weight']), weight, f'{guid}: selected gate weight')
         weight_mlp, expected = predict_meta(t, v, ht, hv)
         assert_close(float(row['mlp_weight']), weight_mlp, f'{guid}: MLP gate weight')
+        expected['plain_text_only'] = argmax(predict_plain(t, mean_image))
+        expected['plain_image_only'] = argmax(predict_plain(mean_text, v))
         for name, cfg in gates.items():
             w = image_weight(cfg['gate'], cfg['alpha'], ht, hv)
             expected[name] = argmax(adjust(interpolate(t, v, w), prior, cfg))
@@ -296,18 +329,21 @@ def verify_validation(rows, info):
 
 def verify_report(rows, reports, section):
     assert set(reports) == set(METHODS), f'{section}: reported methods'
+    recomputed = {}
     for method in METHODS:
         counts = [0] * 9
         for row in rows:
             assert row[method] in LABEL_INDEX, (section, row['guid'], method, 'invalid label')
             counts[3 * LABEL_INDEX[row['truth']] + LABEL_INDEX[row[method]]] += 1
         expected, actual = summary(counts), reports[method]
+        recomputed[method] = expected
         assert actual['cm'] == expected['cm'], (section, method, 'confusion matrix')
         assert len(actual['f1']) == 3, (section, method, 'F1 length')
         for label, value, ref in zip(LABELS, actual['f1'], expected['f1'], strict=True):
             assert_close(value, ref, f'{section}: {method} {label} F1')
         for key in ('accuracy', 'macro_f1', 'score'):
             assert_close(actual[key], expected[key], f'{section}: {method} {key}')
+    return recomputed
 
 
 def verify_fold_stats(ev):
@@ -320,19 +356,26 @@ def verify_fold_stats(ev):
             assert_close(actual['sd'], stdev(values), f'{method}: standard deviation of fold {metric}')
 
 
-def verify_test(test, scores, truth, info, stats):
+def verify_test(test, scores, truth, info, stats, deployed):
     assert len(test) == len(scores) == stats['test'] == 511, 'Test row count'
     ids = {row['guid'] for row in test}
     assert len(ids) == len(test) and ids.isdisjoint(truth), 'Duplicate or overlapping test GUIDs'
     assert all(re.fullmatch(r'[0-9]+', guid) for guid in ids), 'Invalid test GUID'
     prior, cfg = info['prior'], info['selected']['cfg']
+    predict_plain = plain_predictor(info['meta'])
+    assert deployed in ('plain', 'fusion'), 'Unknown deployed model'
     for row, score in zip(test, scores, strict=True):
         guid = row['guid']
         assert guid == score['guid'], (guid, 'test score order')
         t, v = probabilities(score, PROB_COLS[:3]), probabilities(score, PROB_COLS[3:])
         values = probabilities(score, LABELS)
-        weight = image_weight(cfg['gate'], cfg['alpha'], entropy(t), entropy(v))
-        raw = adjust(interpolate(t, v, weight), prior, cfg)
+        if deployed == 'plain':
+            logits = predict_plain(t, v)
+            largest = max(logits)
+            raw = tuple(math.exp(value - largest) for value in logits)
+        else:
+            weight = image_weight(cfg['gate'], cfg['alpha'], entropy(t), entropy(v))
+            raw = adjust(interpolate(t, v, weight), prior, cfg)
         total = sum(raw)
         for label, actual, expected in zip(LABELS, values, raw, strict=True):
             assert_close(actual, expected / total, f'{guid}: {label} test score')
@@ -402,6 +445,62 @@ def verify_archive(path, output, parts, truth, test, manifest):
         assert manifest['dataset_sha256'] == digest, 'Archive dataset fingerprint'
 
 
+def verify_seed(folder, models):
+    ev = json.loads((folder / 'evaluation.json').read_text(encoding='utf8'))
+    manifest = json.loads((folder / 'selection.json').read_text(encoding='utf8'))
+    assert ev['methods'] == METHODS and ev['labels'] == LABELS, 'Method or class order'
+    assert set(manifest['models']) == set(models), 'Selection model names'
+    assert re.fullmatch(r'[a-f0-9]{64}', manifest['dataset_sha256']), 'Dataset fingerprint'
+    assert set(ev['fold_metrics']) == set(OUTER), 'Reported outer fold names'
+    parts = read_csv(folder / 'split.csv', ['guid', 'group', 'outer', *(f'inner_{k}' for k in models)])
+    oof = read_csv(folder / 'oof.csv', ['model', 'guid', 'fold', *PROB_COLS])
+    validation = read_csv(folder / 'validation.csv',
+                          ['guid', 'fold', 'truth', *METHODS, *PROB_COLS, 'weight', 'mlp_weight'])
+    truth, by_outer, inner_data = verify_splits(parts, validation, oof, ev, models)
+    for name, rows in inner_data.items():
+        verify_grid(rows, manifest['models'][name], name)
+    for fold, rows in by_outer.items():
+        verify_validation(rows, manifest['models'][fold])
+        verify_report(rows, ev['fold_metrics'][fold], f'outer fold {fold}')
+    metrics = verify_report(validation, ev['metrics'], 'all outer folds')
+    verify_fold_stats(ev)
+    return ev, manifest, parts, truth, metrics
+
+
+def training_ids(parts, truth):
+    return [(row['guid'], row['group'], truth[row['guid']]) for row in parts]
+
+
+def partition_key(parts):
+    # Fold numbers can be renamed without actually changing the held-out samples.
+    return frozenset(frozenset(row['guid'] for row in parts if row['outer'] == fold) for fold in OUTER)
+
+
+def verify_deployment(metrics_by_seed, stability):
+    differences = []
+    for seed in REPEAT_SEEDS:
+        metrics = metrics_by_seed[seed]
+        plain, fusion = metrics['plain'], metrics['fusion']
+        da = plain['accuracy'] - fusion['accuracy']
+        dm = plain['macro_f1'] - fusion['macro_f1']
+        dn = plain['f1'][1] - fusion['f1'][1]
+        differences.append((da, dm, dn, .6 * da + .4 * dm))
+    means = tuple(mean(values) for values in zip(*differences))
+    checks = [value >= 0 for row in differences for value in row[:2]]
+    checks.extend((means[2] >= 0, means[3] >= .003))
+    deployed = 'plain' if all(checks) else 'fusion'
+    assert stability['deployed'] == deployed, f'Deployment rule requires {deployed}'
+    assert stability['seeds'] == list(REPEAT_SEEDS), 'Deployment seeds'
+    assert stability['checks'] == checks, 'Deployment threshold checks'
+    assert stability['delta_order'] == ['accuracy', 'macro_f1', 'neutral_f1', 'score'], 'Difference order'
+    for seed, actual, expected in zip(REPEAT_SEEDS, stability['deltas'], differences, strict=True):
+        for label, value, ref in zip(stability['delta_order'], actual, expected, strict=True):
+            assert_close(value, ref, f'Seed {seed}: deployment {label} difference')
+    for label, value, ref in zip(stability['delta_order'], stability['mean_delta'], means, strict=True):
+        assert_close(value, ref, f'Mean deployment {label} difference')
+    return deployed
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive', type=Path, help='Also check the original archive and exact template')
@@ -410,29 +509,33 @@ def main():
     if not __debug__:
         raise RuntimeError('Do not run this verifier with python -O')
     folder = args.out
-    ev = json.loads((folder / 'evaluation.json').read_text(encoding='utf8'))
-    manifest = json.loads((folder / 'selection.json').read_text(encoding='utf8'))
-    assert ev['methods'] == METHODS and ev['labels'] == LABELS, 'Method or class order'
-    assert set(manifest['models']) == set(MODELS), 'Selection model names'
-    assert re.fullmatch(r'[a-f0-9]{64}', manifest['dataset_sha256']), 'Dataset fingerprint'
-    assert set(ev['fold_metrics']) == set(OUTER), 'Reported outer fold names'
-    parts = read_csv(folder / 'split.csv', ['guid', 'group', 'outer', *(f'inner_{k}' for k in MODELS)])
-    oof = read_csv(folder / 'oof.csv', ['model', 'guid', 'fold', *PROB_COLS])
-    validation = read_csv(folder / 'validation.csv',
-                          ['guid', 'fold', 'truth', *METHODS, *PROB_COLS, 'weight', 'mlp_weight'])
-    truth, by_outer, inner_data = verify_splits(parts, validation, oof, ev)
-    for name, rows in inner_data.items():
-        verify_grid(rows, manifest['models'][name], name)
-    for fold, rows in by_outer.items():
-        verify_validation(rows, manifest['models'][fold])
-        verify_report(rows, ev['fold_metrics'][fold], f'outer fold {fold}')
-    verify_report(validation, ev['metrics'], 'all outer folds')
-    verify_fold_stats(ev)
+    ev, manifest, parts, truth, _ = verify_seed(folder, MODELS)
+    print('PASS seed 42: grouped splits, 6 x 180 fusion candidates, outer metrics')
+    reference = training_ids(parts, truth)
+    partitions = {partition_key(parts)}
+    metrics_by_seed = {}
+    for seed in REPEAT_SEEDS:
+        repeat_folder = folder / f'seed{seed}'
+        assert not any((repeat_folder / name).exists() for name in ('test_without_label.txt', 'test_scores.csv')), (
+            seed, 'Test predictions belong only in the root directory'
+        )
+        repeat_ev, repeat_manifest, repeat_parts, repeat_truth, metrics = verify_seed(
+            repeat_folder, OUTER)
+        assert repeat_manifest['dataset_sha256'] == manifest['dataset_sha256'], (seed, 'dataset fingerprint')
+        assert repeat_ev['stats'] == ev['stats'], (seed, 'dataset statistics')
+        assert training_ids(repeat_parts, repeat_truth) == reference, (seed, 'training GUIDs, groups or labels')
+        partition = partition_key(repeat_parts)
+        assert partition not in partitions, (seed, 'repeated outer partition')
+        partitions.add(partition)
+        metrics_by_seed[seed] = metrics
+        print(f'PASS seed {seed}: grouped splits, 5 x 180 fusion candidates, outer metrics')
+    stability = json.loads((folder / 'stability.json').read_text(encoding='utf8'))
+    deployed = verify_deployment(metrics_by_seed, stability)
     output = folder / 'test_without_label.txt'
     test = read_csv(output, ['guid', 'tag'])
     scores = read_csv(folder / 'test_scores.csv', ['guid', *LABELS, *PROB_COLS])
-    verify_test(test, scores, truth, manifest['models']['full'], ev['stats'])
-    print('PASS grouped splits, 6 x 180 fusion candidates, outer metrics and 511 test predictions')
+    verify_test(test, scores, truth, manifest['models']['full'], ev['stats'], deployed)
+    print(f'PASS deployment rule ({deployed}), 511 test predictions and scores')
     if args.archive:
         verify_archive(args.archive, output, parts, truth, test, manifest)
         print('PASS original labels, duplicate groups, dataset fingerprint and exact test template bytes')

@@ -27,9 +27,10 @@ def main():
         run('encode.py',archive,*(['--device',a.device] if a.device else []))
     run('run.py',archive,'--out',out,*(['--frozen'] if a.frozen else []))
     run('verify.py','--archive',archive,'--out',out)
-    for p in sorted((ROOT/'results').iterdir()):
+    for p in sorted((ROOT/'results').rglob('*')):
         if p.is_file():
-            print(p.name,'identical' if (out/p.name).read_bytes()==p.read_bytes() else 'different')
+            rel=p.relative_to(ROOT/'results')
+            print(rel,'identical' if (out/rel).read_bytes()==p.read_bytes() else 'different')
 
 
 if __name__=='__main__':

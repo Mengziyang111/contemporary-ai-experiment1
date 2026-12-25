@@ -5,3 +5,5 @@
 *.txt -text
 *.pdf binary
 *.zip binary
+*.tex -text whitespace=cr-at-eol
+*.fontspec -text whitespace=cr-at-eol

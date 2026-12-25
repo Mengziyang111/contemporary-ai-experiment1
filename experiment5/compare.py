@@ -67,6 +67,17 @@ def select(oo,y):
     return info,t,v
 
 
+def stack(meta,t,v,prior):
+    """Missing probabilities are fixed to their training OOF means, not estimated on validation."""
+    if t is None and v is None:
+        raise ValueError('Need at least one modality')
+    if t is None:
+        t=np.broadcast_to(meta['mean'][:3],v.shape)
+    if v is None:
+        v=np.broadcast_to(meta['mean'][3:6],t.shape)
+    return predict_models(meta,t,v,prior)['plain']
+
+
 def compare(heads,info):
     prior=np.asarray(info['prior'])
     weights=info['weights']
@@ -91,5 +102,7 @@ def compare(heads,info):
         keep={h:weights[h] for h in TEXT if h not in drop}
         u=blend_text(heads,keep)/sum(keep.values())
         p['no_'+label]=mix(u,v,prior,cfg)
+    p['plain_text_only']=stack(info['meta'],t,None,prior)
+    p['plain_image_only']=stack(info['meta'],None,v,prior)
     assert all(np.isfinite(x).all() and np.allclose(x.sum(1),1) for x in p.values())
     return p,t,v,weight(t,v,cfg),gate_weights(info['meta'],t,v)

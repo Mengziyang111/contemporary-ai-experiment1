@@ -101,7 +101,7 @@ def analyze(folder):
         counts={k:[int(((pred[k][ix]==i)&(y[ix]==i)).sum()) for i in range(3)]
                 for k in ('text_only','image_only','fusion','fixed','mlp')}
         qt.append(dict(n=len(ix),truth=np.bincount(y[ix],minlength=3).tolist(),correct=counts))
-    test=read_text_results(folder)
+    test=read_text_results(folder) if 'full' in models else []
     random_ids=set(random.Random(42).sample(range(len(parts)),800))
     naive_train={r['group'] for i,r in enumerate(parts) if i not in random_ids}
     collisions=sum(parts[i]['group'] in naive_train for i in random_ids)
@@ -110,6 +110,8 @@ def analyze(folder):
                test_counts=Counter(r['tag'] for r in test),
                sorted_id_mismatches=sum(a!=b for a,b in zip([int(r['guid']) for r in test],
                                                             sorted(int(r['guid']) for r in test))))
+    if not test:
+        del stats['test_counts'],stats['sorted_id_mismatches']
     save(folder,'analysis',stats)
     for k,m in ev['metrics'].items():
         print(k,round(m['accuracy'],5),round(m['macro_f1'],5),round(m['f1'][1],5))
@@ -125,4 +127,9 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out',type=Path,default=ROOT/'reproduced')
     with threadpool_limits(2):
-        analyze(parser.parse_args().out)
+        root=parser.parse_args().out
+        from stability import SEEDS, stability
+        for seed in SEEDS:
+            analyze(root/f'seed{seed}')
+        analyze(root)
+        stability(root)

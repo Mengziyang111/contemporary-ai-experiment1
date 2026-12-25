@@ -115,5 +115,33 @@ class Checks(unittest.TestCase):
             np.testing.assert_array_equal(a[key],b[key])
 
 
+    def test_repeat_decision(self):
+        from stability import decision
+        def metric(a,m,n):
+            return dict(accuracy=a,macro_f1=m,f1=[0,n,0],score=.6*a+.4*m)
+        src={str(i):dict(fusion=metric(.75,.63,.38),plain=metric(.76,.64,.39)) for i in (137,2027)}
+        src['42']=dict(fusion=metric(.9,.9,.9),plain=metric(.1,.1,.1))
+        self.assertEqual(decision(src)['deployed'],'plain')
+        for bad in [metric(.749,.8,.4),metric(.9,.629,.4),metric(.8,.7,.35)]:
+            src['137']['plain']=bad
+            self.assertEqual(decision(src)['deployed'],'fusion')
+        for i in ('137','2027'):
+            src[i]['plain']=metric(.752,.632,.38)
+        self.assertEqual(decision(src)['deployed'],'fusion')
+
+    def test_missing_stack(self):
+        from compare import stack
+        rng=np.random.default_rng(107)
+        a,b=rng.dirichlet(np.ones(3),(2,210))
+        meta=fit_models(a,b,np.arange(210)%3)
+        prior=np.array([.33,.33,.34])
+        np.testing.assert_allclose(stack(meta,None,b,prior),
+                                   stack(meta,np.tile(a.mean(0),(len(b),1)),b,prior))
+        np.testing.assert_allclose(stack(meta,a,None,prior),
+                                   stack(meta,a,np.tile(b.mean(0),(len(a),1)),prior))
+        with self.assertRaises(ValueError):
+            stack(meta,None,None,prior)
+
+
 if __name__=='__main__':
     unittest.main()

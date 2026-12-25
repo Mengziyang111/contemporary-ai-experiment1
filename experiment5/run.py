@@ -12,8 +12,9 @@ import numpy as np
 from threadpoolctl import threadpool_limits
 from dataset import ROOT, LABELS, write_predictions
 from nested_heads import plans, read_features, predict_heads, build, cached, fingerprint
-from compare import select, compare, mix
-from fusion import measures, blend_text
+from compare import select, compare, mix, stack
+from stability import SEEDS, stability
+from fusion import blend_text
 from analyze import analyze
 
 
@@ -32,24 +33,40 @@ def run(a):
     if a.out.resolve()==(ROOT/'results').resolve():
         raise ValueError('Use an output folder separate from the published results.')
     data,features=read_features(a.archive)
-    y,ids=data['y'],data['ids']
     a.out.mkdir(exist_ok=True,parents=True)
-    head_dir=ROOT/'cache/heads'
+    if a.predict_only:
+        deployment=json.loads((ROOT/'results/stability.json').read_text(encoding='utf8'))
+    else:
+        for seed in SEEDS:
+            evaluate_seed(a,data,features,seed)
+        deployment=stability(a.out)
+    print('Deployment',deployment['deployed'],flush=True)
+    evaluate_seed(a,data,features,42,deployment['deployed'])
+
+
+def evaluate_seed(a,data,features,seed,deployed=None):
+    sub=Path('.') if seed==42 else Path(f'seed{seed}')
+    out=a.out/sub
+    published=ROOT/'results'/sub
+    print('Outer seed',seed,flush=True)
+    y,ids=data['y'],data['ids']
+    out.mkdir(exist_ok=True,parents=True)
+    head_dir=ROOT/'cache'/('heads' if seed==42 else f'heads{seed}')
     if a.frozen:
-        manifest=json.loads((ROOT/'results/selection.json').read_text(encoding='utf8'))
+        manifest=json.loads((published/'selection.json').read_text(encoding='utf8'))
         assert data['digest']==manifest['dataset_sha256']
         if not a.predict_only:
-            shutil.copyfile(ROOT/'results/oof.csv',a.out/'oof.csv')
+            shutil.copyfile(published/'oof.csv',out/'oof.csv')
     else:
         if not a.reuse_heads:
-            build(data,features,head_dir)
+            build(data,features,head_dir,outer_seed=seed)
         stamp=fingerprint()
         manifest={'dataset_sha256':data['digest'],'models':{}}
     records,inner_rows=[],[]
     outer=np.full(len(y),-1)
     columns=[]
     probcols=[m+'_'+k for m in ['text','image'] for k in LABELS]
-    for num,dev,q,inner in plans(data):
+    for num,dev,q,inner in plans(data,seed):
         columns.append(inner)
         if num!='full':
             outer[q]=int(num)
@@ -71,9 +88,11 @@ def run(a):
         if num=='full':
             t=blend_text(heads,info['weights'])
             v=heads['views']
-            dist=mix(t,v,np.asarray(info['prior']),cfg)
-            write_predictions(data,dist.argmax(1),a.out/'test_without_label.txt')
-            write_csv(a.out/'test_scores.csv',['guid',*LABELS,*probcols],
+            prior=np.asarray(info['prior'])
+            assert deployed in ('plain','fusion')
+            dist=stack(info['meta'],t,v,prior) if deployed=='plain' else mix(t,v,prior,cfg)
+            write_predictions(data,dist.argmax(1),out/'test_without_label.txt')
+            write_csv(out/'test_scores.csv',['guid',*LABELS,*probcols],
                       ([ids[i],*dist[j],*t[j],*v[j]] for j,i in enumerate(q)))
             print('Test counts',np.bincount(dist.argmax(1),minlength=3))
             continue
@@ -88,16 +107,16 @@ def run(a):
     if a.predict_only:
         return
     assert len(records)==len(y) and (outer>=0).all()
-    dump(a.out/'selection.json',manifest)
-    write_csv(a.out/'split.csv',['guid','group','outer',*[f'inner_{k}' for k in range(5)],'inner_full'],
+    dump(out/'selection.json',manifest)
+    write_csv(out/'split.csv',['guid','group','outer',*[f'inner_{k}' for k in manifest['models']]],
               zip(ids[:len(y)],data['groups'],outer,*columns))
     if not a.frozen:
-        write_csv(a.out/'oof.csv',['model','guid','fold',*probcols],inner_rows)
-    write_csv(a.out/'validation.csv',['guid','fold','truth',*methods,*probcols,'weight','mlp_weight'],
+        write_csv(out/'oof.csv',['model','guid','fold',*probcols],inner_rows)
+    write_csv(out/'validation.csv',['guid','fold','truth',*methods,*probcols,'weight','mlp_weight'],
               (row for _,row in sorted(records)))
     evaluation={'stats':data['stats'],'methods':methods,'labels':LABELS}
-    dump(a.out/'evaluation.json',evaluation)
-    analyze(a.out)
+    dump(out/'evaluation.json',evaluation)
+    analyze(out)
 
 
 if __name__=='__main__':

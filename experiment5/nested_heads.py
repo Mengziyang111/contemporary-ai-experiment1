@@ -18,12 +18,13 @@ def read_features(archive):
     return data, features
 
 
-def plans(data):
+def plans(data,outer_seed=42):
     y,g = data['y'],data['groups']
     rows = np.arange(len(y))
-    splits = list(partitions(y,g,rows,5,42))
+    splits = list(partitions(y,g,rows,5,outer_seed))
     assert np.array_equal(np.sort(np.concatenate([v for _,v in splits])), rows)
-    splits.append((rows, np.arange(len(y),len(data['ids']))))
+    if outer_seed==42:
+        splits.append((rows, np.arange(len(y),len(data['ids']))))
     for i,(dev,query) in enumerate(splits):
         inner = np.full(len(y), -1)
         for k,(tr,va) in enumerate(partitions(y,g,dev,4,43)):
@@ -62,10 +63,10 @@ def fingerprint():
     return h.hexdigest()
 
 
-def build(data,features,folder,limit=None):
+def build(data,features,folder,limit=None,outer_seed=42):
     folder.mkdir(parents=True,exist_ok=True)
     stamp=fingerprint()
-    for num,dev,query,inner in plans(data):
+    for num,dev,query,inner in plans(data,outer_seed):
         print('Fit',num,len(dev),len(query),flush=True)
         oo,c,loss = inner_fit(data,features,dev,inner)
         pp=predict_heads(data,features,dev,query,c)
