@@ -1,4 +1,5 @@
 """Download pinned public checkpoints. Check Git blob identities and LFS SHA-256."""
+import argparse
 import hashlib
 import json
 import os
@@ -10,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MODELS = json.loads((ROOT/'models.json').read_text(encoding='utf8'))
-CACHE = ROOT/'weights'
+CACHE = Path(os.environ.get('EXP5_WEIGHTS', ROOT/'weights')).expanduser().resolve()
 
 
 def valid(path, meta):
@@ -64,4 +65,10 @@ def main():
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--include-siglip',action='store_true',
+                        help='Include the pinned SigLIP 2 development encoder.')
+    args = parser.parse_args()
+    if args.include_siglip:
+        MODELS.update(json.loads((ROOT/'siglip2.json').read_text(encoding='utf8')))
     main()
