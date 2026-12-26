@@ -7,8 +7,8 @@
 | 实验一 | 新闻文本十分类，代码位于仓库根目录，说明见下文 |
 | 实验二 | [搜索算法 A* 与 Alpha-beta](experiment2/README.md)，代码、测试和五页报告位于 experiment2/ |
 | 实验三 | [CIFAR-10 图像分类](experiment3/README.md)，含四组CNN对照、完整结果和[五页报告](output/experiment3/CIFAR10_实验报告_孟子阳_10245501476.pdf)，测试准确率88.01% |
-| 实验四 | [Multi30k 德英翻译](experiment4/README.md)，五模型三种子复核、注意力错移对照与概率集成，Post-LN 测试 BLEU-4 为 42.43，附[8 页课程模板报告](experiment4/report.pdf)和[提交包](experiment4/submission/10245501476_孟子阳_Seq2Seq.zip) |
-| 实验五 | [多模态情感分析](experiment5/README.md)，三次分组五折、堆叠与单模态消融，原融合方案在两次新增划分的平均准确率为 76.29%，附[7 页课程模板报告](experiment5/report.pdf)、[511 条预测](experiment5/results/test_without_label.txt)和[提交包](experiment5/submission/10245501476-孟子阳-实验五.zip) |
+| 实验四 | [Multi30k 德英翻译](experiment4/README.md)，五模型共 20 次训练、注意力干预、权重平均和解码缓存。Post-LN 测试 BLEU-4 为 42.43，附[8 页课程模板报告](experiment4/report.pdf)和[提交包](experiment4/submission/10245501476_孟子阳_Seq2Seq.zip) |
+| 实验五 | [多模态情感分析](experiment5/README.md)，三次按内容分组的五折验证中，乘积核模型平均准确率为 78.25%，宏 F1 为 67.94%，附[7 页课程模板报告](experiment5/report.pdf)、[511 条预测](experiment5/results/test_without_label.txt)和[提交包](experiment5/submission/10245501476-孟子阳-实验五.zip) |
 
 ## 实验一 新闻文本十分类
 
