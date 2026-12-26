@@ -74,7 +74,7 @@ SacreBLEU 使用 13a 分词、区分大小写和指数平滑，报告累计语�
 
 \subsection{定量结果}
 
-训练计时包含前向、反向、更新与 GPU 同步，排除验证和写盘。等时对照只计预算内的完整轮次。推断每批 64 句，包含加载与还原文本，测得的是千句批量耗时。
+训练计时包含前向、反向、更新与 GPU 同步，排除验证和写盘。等时对照只计预算内的完整轮次。推断每批 64 句，千句计时含组批、传输、生成、还原文本，不含加载模型和计分。
 
 \begin{table}[H]\centering\caption{学习率 0.001 下的最佳验证 BLEU-4。末列取原调度前 20 轮}
 \begin{tabular}{lrrrrr}\toprule 模型&60 秒&120 秒&180 秒&240 秒&前 20 轮\\\midrule
@@ -150,27 +150,25 @@ SacreBLEU 使用 13a 分词、区分大小写和指数平滑，报告累计语�
 
 \section{讨论}
 
-为解释不同模型容易漏掉哪些词，我把训练英文转为小写，用连续英文字母及词内撇号切词。逐句取预测和参考中每个词次数的较小值，按训练词频分档求和并除以该档参考词次。词面召回会漏掉同义改写，也不检查词序。
-\begin{table}[H]\centering\caption{选定解码的测试词面召回率（\%），括号内为参考词次}
-\begin{tabular}{lrrrr}\toprule 模型&@@FREQ_HEADER@@\\\midrule
-@@FREQ_ROWS@@
-\bottomrule\end{tabular}\end{table}
-@@FREQ_TEXT@@
+能否用一套权重替代三模型集成？原文平均最后五个检查点\cite{vaswani}。这里按验证集贪心 BLEU-4 取各 Post-LN 的前五轮，同分取较低 NLL，再取较早轮次。用 FP64 等权平均后转回原精度，仍为 3,227,200 个参数。验证集参与选轮，可能高估收益。
 
-\begin{table}[H]\centering\caption{选定解码的测试 BLEU-4，按扣除 BOS、EOS 的德语 BPE 长度分组}
+\begin{table}[H]\centering\caption{最佳单轮与五轮平均的验证 BLEU-4。束宽 4 的 $\alpha=1$}
+\begin{tabular}{llrrrrr}\toprule 种子&入选轮次（按排名）&贪心单轮&平均&差值&束搜单轮&平均\\\midrule
+@@AVG_ROWS@@
+\bottomrule\end{tabular}\end{table}
+事先约定，三个种子的贪心分数平均提升至少 0.30 分、至少两次不降且种子 42 束搜索不降，才用种子 42 按原束搜索设置追加一次测试。@@AVG_TEXT@@
+
+每生成一个词都重算整个前缀，会重复计算历史位置的键和值。增量解码\cite{cache}只追加当前步的键和值，按保留的父束重排缓存，同一句内共享源端投影。固定种子 42 的原始 Post-LN，在 1,014 个验证句上逐句核对去掉尾部 PAD 的词元。每种实现先完整预热一次，再交替顺序测六对。计时前后同步 CUDA，含传输与生成，不含分词、组批和计分。耗时比为原版中位数除以缓存版中位数。@@CACHE_TEXT@@
+
+\begin{table}[H]\centering\caption{按源端 BPE 长度分组的测试 BLEU-4，使用选定解码，长度不计 BOS 和 EOS}
 \begin{tabular}{lrrr}\toprule 模型&不超过 15（661 句）&16--25（294 句）&26 及以上（45 句）\\\midrule
 @@LENGTH_ROWS@@
 \bottomrule\end{tabular}\end{table}
 @@LENGTH_TEXT@@
 
-搜索也会引入新错误。只看选定策略与贪心译文不同的句子，将逐句 BERTScore F1 作差，绝对值不超过 $10^{-5}$ 记作持平。
-\begin{table}[H]\centering\caption{同一权重在 1,000 句测试集上的改写情况}
-\begin{tabular}{lrrrrr}\toprule 模型&未改写&改写&F1 上升&F1 下降&持平\\\midrule
-@@CHANGE_ROWS@@
-\bottomrule\end{tabular}\end{table}
-@@CHANGE_TEXT@@
+按训练词频检查漏词。英文统一小写，保留词内撇号，逐句取参考词次和译文词次的较小值，除以该档参考总词次。@@FREQ_TEXT@@ 同义改写也会计作漏词。
 
-以测试集索引 1 的句子为例，比较 Post-LN 的两种译文。
+@@CHANGE_TEXT@@ 以下是测试集索引 1 的 Post-LN 译文。
 
 @@CASE_TEXT@@
 
@@ -180,7 +178,7 @@ SacreBLEU 使用 13a 分词、区分大小写和指数平滑，报告累计语�
 
 @@TRADEOFF@@
 
-提交包内的 README 说明如何从头复现。执行 \texttt{python code/reproduce.py --verify-only} 可在无权重时重算语料指标和区间，并核对保存的逐句 BERTScore 均值。
+原机从头重训 20 次，942 轮的非计时字段、20 份最佳权重及一万条测试译文均与原记录一致。BERTScore 均值最大差为 $5.96\times 10^{-8}$。提交包内运行 \texttt{python code/audit.py} 可离线核对。
 \begin{thebibliography}{9}
 \bibitem{luong} Luong T, et al. \href{https://aclanthology.org/D15-1166/}{Effective Approaches to Attention-based Neural Machine Translation}. EMNLP, 2015.
 \bibitem{bi} Bahdanau D, Cho K, Bengio Y. \href{https://arxiv.org/abs/1409.0473}{Neural Machine Translation by Jointly Learning to Align and Translate}. ICLR, 2015.
@@ -188,5 +186,6 @@ SacreBLEU 使用 13a 分词、区分大小写和指数平滑，报告累计语�
 \bibitem{pre} Xiong R, et al. \href{https://proceedings.mlr.press/v119/xiong20b.html}{On Layer Normalization in the Transformer Architecture}. ICML, 2020.
 \bibitem{wu} Wu Y, et al. \href{https://arxiv.org/abs/1609.08144}{Google's Neural Machine Translation System}. 2016, Sec. 7.
 \bibitem{bert} Zhang T, et al. \href{https://arxiv.org/abs/1904.09675}{BERTScore: Evaluating Text Generation with BERT}. ICLR, 2020.
+\bibitem{cache} Shazeer N. \href{https://arxiv.org/abs/1911.02150}{Fast Transformer Decoding: One Write-Head is All You Need}. 2019, Sec. 2.4.
 \end{thebibliography}
 \end{document}

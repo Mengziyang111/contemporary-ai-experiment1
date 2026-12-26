@@ -11,11 +11,15 @@
     "BERTScore average F1",
     "length groups and paired sentence bootstrap",
     "all 10 validation probes, control replays and width contrasts",
-    "matched ablations, paired corpus BLEU, word frequency and time budgets"
+    "matched ablations, paired corpus BLEU, word frequency and time budgets",
+    "three within-seed averages, paired validation and conditional test decision",
+    "KV timing, peak memory, validation baseline and token agreement summaries"
   ],
   "verified_artifacts": {
     "analysis.json": "b84e7bb98d1ab4228473ad146936b4de7073739f4e1d4d64d070767bf8bd113e",
     "beam_width.json": "85297a676ca7618e17f656970306b3d3eda276ab36ed79f9a8f824b9301c42a0",
+    "cache_benchmark.json": "4c1cb6730d456826642119836de638bc2f177b25968376870703302d537b01f1",
+    "checkpoint_average.json": "2f7cf46e831368424531e66a9616e1dcc59a91a3bb187db5e1974cc048f8ad44",
     "decoding_selection.json": "a0e99cd8d5e9ef9cf06c8eda23bbdc46d56b3500a27ba444f9b0c34c121fadc5",
     "environment.json": "cbfe3441ce6ddea3da6a76024abf9ab5ab3aec294aee34a048e602b0ca107e5b",
     "five_model_stability.json": "e2821a3f8bb68e092de853f9e06c948780cbfe35eb0a58aa8b9c2195b6f4b21f",

@@ -53,7 +53,7 @@ def budget_table(timing, chosen):
             comparisons.append(f"{label}相差{at120[i]-at120[j]:+.2f}分")
     sentence='120秒内，'+'，'.join(comparisons)+'。' if comparisons else ''
     fill['TIME_TEXT']=(note+""+sentence+
-                       "延长观察至全程，GRU、单向注意力GRU与Post-LN的最佳验证值分别提高"
+                       "相较前 20 轮，GRU、单向注意力 GRU 与 Post-LN 全程的最佳验证值分别提高"
                        + '、'.join(f"{timing[k]['final_best']-timing[k]['first_20_best']:.2f}" for k in PRIMARY)
                        +f"分。前20轮沿用60轮调度。单向注意力GRU每轮耗时在{a:.2f}至{b:.2f}秒间波动，速度比较受当时负载等因素影响。")
     if None not in (at120[4], at120[2]) and abs(at120[4]-at120[2])<.1 and timing['pre_ln']['final_best']<timing['transformer']['final_best'] and chosen['pre_ln']['best_epoch']<chosen['transformer']['best_epoch']:
@@ -61,6 +61,90 @@ def budget_table(timing, chosen):
             "Pre-LN更早达到自身峰值，"
             "Post-LN在后续轮次仍有提升，短时排名不足以判断最终表现。")
     return fill
+
+
+
+def extension_fields(results, components):
+    """Keep the original table separate from the validation-gated follow-up."""
+    report=read(results/'checkpoint_average.json')
+    choices=report['protocol']['checkpoints']
+    gate=report['gate']
+    rows=[]
+    for seed in ('42','43','44'):
+        metrics=report['metrics'][seed]
+        epochs=','.join(map(str,choices[seed]['epochs']))
+        g,b=metrics['greedy'],metrics['beam4']
+        rows.append([seed,epochs,f"{g['best']:.2f}",f"{g['average']:.2f}",
+                     f"{g['average']-g['best']:+.2f}",f"{b['best']:.2f}",f"{b['average']:.2f}"])
+    accepted=gate['evaluate_test']
+    text=(f"三次贪心差值均值为 {gate['mean_delta']:+.2f} 分，"
+          f"其中 {sum(x>=0 for x in gate['greedy_delta'])} 次非负。")
+    if max(gate['greedy_delta']) < 0:
+        text = f"三个种子的贪心分数均下降，平均下降 {-gate['mean_delta']:.2f} 分。"
+    if accepted:
+        row=report['test']
+        metrics=row['metrics']
+        d=row['paired']['BLEU-4']
+        note=('差值区间包含零，尚不能断定有稳定改善。' if d['lower']<=0<=d['upper']
+              else ('差值区间高于零。' if d['lower']>0 else '差值区间低于零。'))
+        text+=("三项条件均满足。种子 42 平均模型的测试 BLEU-1、2、4 分别为 "
+               f"{metrics['BLEU-1']:.2f}、{metrics['BLEU-2']:.2f}、{metrics['BLEU-4']:.2f}，"
+               f"ROUGE-L 为 {metrics['ROUGE-L']:.4f}，BERTScore 为 {metrics['BERTScore']:.4f}。"
+               f"比同束宽的最佳单轮模型，BLEU-4 相差 {d['delta']:+.2f} "
+               f"[{d['lower']:+.2f}, {d['upper']:+.2f}]。"+note)
+    else:
+        reason='、'.join(k for k,passed in zip(
+            ['平均提升不足 0.30 分','非负种子不足两个','种子 42 的束搜索分数下降'],gate['checks']) if not passed)
+        if not any(gate['checks']):
+            text += "三项条件均未满足，故未在测试集上评估平均模型。"
+        else:
+            text += reason + "，未对平均模型做测试。"
+    counts = [row['scores']['average']['tokens'] < row['scores']['best']['tokens']
+              for mode in components.values() for row in mode['seeds'].values()]
+    if all(counts):
+        text += "六组译文按 13a 分词后，总长都缩短了。"
+    text += (r"将 BLEU-4 写成 $bP$，$b$ 为语料短句惩罚，$P$ 为 1 到 4 元修正精度的百分制几何均值。"
+             r"逐对分解 $\Delta(bP)=\bar P\Delta b+\bar b\Delta P$，横线表示两端均值。")
+    for mode, name in [('greedy', '贪心'), ('beam4', '束宽 4 ')]:
+        effects = components[mode]['mean']
+        text += (f"{name}的两项平均变化为 {effects['length_term']:+.3f} 和 "
+                 f"{effects['precision_term']:+.3f} 分。")
+    example = components['greedy']['seeds']['43']
+    if example['precision_term'] > 0 and example['delta'] < 0:
+        text += (f"种子 43 的贪心译文中，匹配项增加 {example['precision_term']:.3f} 分，"
+                 f"仍抵不过短句惩罚项带来的 {-example['length_term']:.3f} 分降幅。")
+    text += "这是事后分解，无法据此判定漏译。"
+    output={'AVG_ROWS':table(rows),'AVG_TEXT':text}
+    path=results/'cache_benchmark.json'
+    if not path.exists():
+        output['CACHE_TEXT']="本次没有 CUDA 计时记录。"
+        return output
+    timing=read(path)
+    summary=[]
+    for name,model in [('贪心','greedy'),('束宽 4','beam4')]:
+        measured=timing['results'][model]
+        stats=measured['summary']
+        x,y=stats['original'],stats['cached']
+        lo=stats['min_token_difference_sentences']
+        hi=stats['token_difference_sentences']
+        changed=str(lo) if lo==hi else f"{lo} 至 {hi}"
+        gap=y['BLEU-4']-x['BLEU-4']
+        change=(f"每次有 {changed} 句词元不同，BLEU-4 中位数变化 {gap:+.3f} 分" if hi
+                else "各轮逐句词元相同")
+        summary.append(f"{name}从 {x['median_seconds']:.2f} 秒变为 {y['median_seconds']:.2f} 秒"
+                       f"（耗时比 {stats['median_time_speedup']:.2f}），"
+                       f"峰值分配显存从 {x['peak_allocated_bytes']/2**20:.0f} 变为 "
+                       f"{y['peak_allocated_bytes']/2**20:.0f} MiB，{change}。")
+    records = list(timing['results'].values())
+    if all(pair['measurements']['original']['seconds'] > pair['measurements']['cached']['seconds']
+           for record in records for pair in record['pairs']):
+        summary.append("每对测量中缓存版都更快。")
+    if all(r['summary']['cached']['peak_allocated_bytes'] > r['summary']['original']['peak_allocated_bytes']
+           for r in records):
+        summary.append("保留中间张量的代价是峰值显存略增。")
+    summary.append("束搜索同时复用历史状态和源端投影，无法从这组计时单独估计两者的贡献。")
+    output['CACHE_TEXT']=''.join(summary)
+    return output
 
 
 def main(argv=None):
@@ -230,18 +314,15 @@ def main(argv=None):
     diff=probes['summary']['paired'][f'ensemble_vs_{best}']
     delta=scores['ensemble']-np.mean([scores[f'transformer_{i}'] for i in (42,43,44)])
     boundary="差值区间包含零。" if diff['lower']<=0<=diff['upper'] else ""
-    fill['ENSEMBLE_TEXT']=("让三个 Post-LN 模型在相同译文前缀下分别屏蔽 PAD 和 BOS，"
+    fill['ENSEMBLE_TEXT']=("三个 Post-LN 在同一前缀下各自屏蔽 PAD 和 BOS，"
                            "对各自的下一词概率取算术平均并贪心生成。"
                            f"验证 BLEU-4 为 {scores['ensemble']:.2f}，相对单模型均值为 {delta:+.2f} 分，"
                            f"相对最优单体（种子 {best}）为 {display(diff)}。{boundary}"
                            "参数总量增至 9,681,600。验证集已用于选轮，集成结果只作探索。")
-    fill['FREQ_HEADER']=' & '.join(f"{label} ({row['reference_tokens']:,})"
-        for label,row in zip(['未见','1--5','6--20','21及以上'],freq['bins']))
-    fill['FREQ_ROWS']=by_model(lambda k:[f"{row['percent'][k]:.2f}" for row in freq['bins']])
     rare=freq['bins'][1]; common=freq['bins'][3]
     fill['FREQ_TEXT']=(f"在训练中出现1至5次的词共{rare['reference_tokens']}个参考词次，基础GRU匹配"
                        f"{rare['hits']['rnn']}次，Post-LN匹配{rare['hits']['transformer']}次。"
-                       f"后者在高频档能匹配{common['percent']['transformer']:.2f}\\%，低频档却只有"
+                       f"后者对出现至少 21 次的词能匹配{common['percent']['transformer']:.2f}\\%，低频档却只有"
                        f"{rare['percent']['transformer']:.2f}\\%。同一低频档中，单向与双向注意力GRU分别命中"
                        f"{rare['hits']['rnn_attention']}和{rare['hits']['bigru_attention']}次，Pre-LN命中{rare['hits']['pre_ln']}次。")
     fill['LENGTH_ROWS']=by_model(lambda k:[f"{models[k]['length_groups'][g]['BLEU-4']:.2f}" for g in ('short','medium','long')])
@@ -250,9 +331,8 @@ def main(argv=None):
     long_bi=models['bigru_attention']['length_groups']['long']['BLEU-4']-models['rnn_attention']['length_groups']['long']['BLEU-4']
     fill['LENGTH_TEXT']=("加入注意力后，短、中、长三组的增益分别为"+'、'.join(f"{x:+.2f}" for x in gain)
                          +f"分。长句中双向相对单向注意力GRU为{long_bi:+.2f}分。该组仅45句，词汇难度和解码设置也会影响比较。")
-    fill['CHANGE_ROWS']=by_model(lambda k:[1000-changes[k]['changed']]+[changes[k][c] for c in ('changed','up','down','tie')])
     tf=changes['transformer']
-    fill['CHANGE_TEXT']=(f"Post-LN改写的{tf['changed']}句中，{tf['down']}句的F1下降，"
+    fill['CHANGE_TEXT']=(f"Post-LN 从贪心改为束搜索后，改写的{tf['changed']}句中，{tf['down']}句的 BERTScore F1 下降，"
                          f"占{100*tf['down']/max(1,tf['changed']):.1f}\\%。搜索依据模型概率排序，无法直接保证参考句的语义得分。")
     grad=timing['transformer']; pre=timing['pre_ln']
     fill['GRAD_TEXT']=(f"Post-LN和Pre-LN无预热时首轮裁剪率为{grad['first_clip_percent']:.2f}\\%和{pre['first_clip_percent']:.2f}\\%，"
@@ -301,8 +381,13 @@ def main(argv=None):
                     "罕见名称的局部错误容易被其余短语的改善抵消。")
     fill['CASE_TEXT']='\n'.join(case)
     winner=max(ORDER,key=lambda k:models[k]['metrics']['BLEU-4'])
-    fill['CONCLUSION']=(f"在约293万至323万参数下，{NAMES[winner]}的选定解码测试BLEU-4最高，"
+    fill['CONCLUSION']=(f"在约293万至323万参数的五个单轮模型中，{NAMES[winner]}的选定解码测试BLEU-4最高，"
         f"达到{models[winner]['metrics']['BLEU-4']:.2f}。"+variant_conclusion(paired))
+    from bleu_breakdown import breakdown
+    components = breakdown(read(results / 'checkpoint_average.json'),
+                           [item['en'] for item in bundle['raw']['valid']])
+    (out / 'bleu_breakdown.json').write_text(json.dumps(components, indent=2), encoding='utf8')
+    fill.update(extension_fields(results, components))
     body=(ROOT/'report_content.tex').read_text(encoding='utf8')
     for key,value in fill.items():
         body=body.replace('@@'+key+'@@',value)

@@ -160,7 +160,11 @@ def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--results-dir',type=Path,default=ROOT/'results')
     parser.add_argument('--data-dir',type=Path,default=ROOT/'data')
+    parser.add_argument('--check-stored', action='store_true',
+                        help='Compare with the existing verification record without rewriting it.')
     args=parser.parse_args(argv); results=args.results_dir
+    if not __debug__:
+        parser.error('Verification uses assertions. Run Python without -O.')
     bundle=load_bundle(args.data_dir)
     assert [len(bundle[s]) for s in ['train','valid','test']]==[29000,1014,1000]
     selection=verify_training(results,bundle['metadata']); summary=read(results/'summary.json')
@@ -202,16 +206,33 @@ def main(argv=None):
     from validation_probes import verify as verify_probes
     verify_probes(results, bundle)
     assert read(results/'analysis.json')==compute(results,args.data_dir)
+    from checkpoint_average import verify as verify_averaging
+    verify_averaging(results, bundle)
+    benchmark = results/'cache_benchmark.json'
+    if read(results/'environment.json')['device']=='cuda' or benchmark.exists():
+        from benchmark_cache import verify as verify_cache
+        verify_cache(results,benchmark,args.data_dir)
     output={'passed':True,'checks':['training and evaluation source hashes','official splits and train-only tokenizer',
         'all 20 training histories and optional checkpoint hashes','validation-only LR/checkpoint/decoding winners',
         'five-model three-seed validation mean and sample SD, warmup schedules and 15 beam-width outputs','1000 ordered predictions for selected and greedy decoding',
         'independent BLEU and ROUGE recomputation','BERTScore average F1','length groups and paired sentence bootstrap',
         'all 10 validation probes, control replays and width contrasts',
         'matched ablations, paired corpus BLEU, word frequency and time budgets']}
+    output['checks'].append('three within-seed averages, paired validation and conditional test decision')
+    if benchmark.exists():
+        output['checks'].append('KV timing, peak memory, validation baseline and token agreement summaries')
     output['verified_artifacts']={p.relative_to(results).as_posix():sha(p) for p in sorted(results.rglob('*'))
         if p.is_file() and p.suffix in ['.json','.csv'] and p.name not in ['verification.json','validation_predictions.json']
         and 'record_archive' not in p.parts}
-    (results/'verification.json').write_text(json.dumps(output,indent=2),encoding='utf-8')
+    target = results / 'verification.json'
+    if args.check_stored:
+        if read(target) != output:
+            raise ValueError('Published verification record or one of its files has changed.')
+        print('PASS stored hashes match. No published result was rewritten.')
+    else:
+        candidate = target.with_suffix('.json.tmp')
+        candidate.write_text(json.dumps(output, indent=2) + '\n', encoding='utf-8', newline='\n')
+        candidate.replace(target)
     print('PASS:', ', '.join(output['checks']))
 
 

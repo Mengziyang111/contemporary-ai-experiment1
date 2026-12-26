@@ -1,7 +1,53 @@
 {
   "passed": true,
-  "zip_sha256": "ad244ade2e91e50636b683d3fa3428bfd2e2a024cdd1613393a9c8270f089d69",
-  "files_verified": 149,
+  "zip_sha256": "05b9501f0c80569860cfb02a944596e20e5788f6bc0c5defaf6ce8d3c34fe589",
+  "offline_manifest_check": true,
+  "fresh_control_fingerprint": {
+    "runs": 20,
+    "epochs": 942,
+    "test_predictions": 10000,
+    "validation_predictions": 25350,
+    "summary_metrics": 50,
+    "digests": {
+      "history": "5b171a864af5cbc1fd01647b5a8c69711661a77589a1d20f45fa3b1a007f47d3",
+      "selection": "fe473f93e977b1ff93abfbcf6bb007656cf0d883e405a846e7baaf10e0a03f1b",
+      "test": "facba3d3059fc12720a2ab92599cd96e36803b7c98b8485114213c267e8cb90c",
+      "metrics": "b596a5a004b6f8ebc75ab86f0b07665b32fbb6fdf051627755e7507fb0a1424c",
+      "validation": "c3fec1e59772671c4a988d5bda9a6af3ebcbe5b951e6f27e5f2739693334926e",
+      "stability": "fd63d4022b6f8ca5f80a4b4e76b56b2ff54c94cdfb99f564da6fbe91c5ca70e7",
+      "test_without_bert": "597382ff14e7d3bec8c2f5d376a88b011f8a44a6184148d660d31263cfa10a96",
+      "metrics_without_bert": "9e391395d76d4b5a826cd50b72665a39b6c735ea91a22eaab12c406f3fe9cb52"
+    }
+  },
+  "bert_differences": {
+    "BERTScore": {
+      "count": 10,
+      "different": 2,
+      "max_absolute_error": 5.960464477539063e-08,
+      "abs_tol": 1e-06
+    },
+    "bert_precision": {
+      "count": 10000,
+      "different": 3711,
+      "max_absolute_error": 2.86102294921875e-06,
+      "abs_tol": 1e-05
+    },
+    "bert_recall": {
+      "count": 10000,
+      "different": 3808,
+      "max_absolute_error": 3.2782554626464844e-06,
+      "abs_tol": 1e-05
+    },
+    "bert_f1": {
+      "count": 10000,
+      "different": 3613,
+      "max_absolute_error": 3.0994415283203125e-06,
+      "abs_tol": 1e-05
+    }
+  },
+  "average_validation_replay": 12168,
+  "average_test_replay": 0,
+  "files_verified": 161,
   "training_histories": 20,
   "validation_probe_replay": true,
   "validation_predictions_replayed": 10140,
@@ -15,6 +61,7 @@
     "10000 predictions and five metrics including DeBERTa recomputed with local checkpoints",
     "12 reproduction regressions and two warmup resume tests",
     "fresh tokenizer recreation",
-    "independent packaged result verification"
+    "independent packaged result verification",
+    "averaging decision, token-level cache checks and published benchmark summaries"
   ]
 }

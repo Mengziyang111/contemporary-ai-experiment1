@@ -16,7 +16,7 @@ def main():
     common = ['--data-dir', str(args.data_dir), '--epochs', str(args.epochs), '--patience', str(args.patience)]
     def run(script, options):
         subprocess.run([sys.executable, '-u', str(ROOT / script)] + options, check=True)
-    run('train.py', common + ['--results-dir', str(args.results_dir), '--seed', '42'])
+    run('keep_checkpoints.py', common + ['--results-dir', str(args.results_dir), '--seed', '42'])
     read = lambda path: json.loads(path.read_text(encoding='utf-8'))
     primary = read(args.results_dir / 'selection.json')
     stability = {'seeds': [42, 43, 44], 'metric': 'best full validation greedy BLEU-4',
@@ -28,7 +28,7 @@ def main():
         for seed in [43, 44]:
             # A separate folder per architecture avoids overwriting selection.json.
             folder = args.results_dir / 'replicates' / f'seed{seed}' / kind
-            run('train.py', common + ['--results-dir', str(folder), '--seed', str(seed), '--models', kind, '--lrs', str(lr)])
+            run('keep_checkpoints.py', common + ['--results-dir', str(folder), '--seed', str(seed), '--models', kind, '--lrs', str(lr)])
             item = read(folder / 'selection.json')['candidates'][0]
             rows.append({'seed': seed, 'BLEU-4': item['best_val_bleu4'], 'best_epoch': item['best_epoch']})
         values = [row['BLEU-4'] for row in rows]
