@@ -285,6 +285,39 @@ class KernelChecks(unittest.TestCase):
             alt, _, _, _ = fit_fold(changed, self.tr, self.va, y, 123, 0)
             np.testing.assert_array_equal(labels[keep], alt[keep])
 
+    def test_stratified_pairing_control(self):
+        from pairing import fold_permutations, merge_folds, summarize, REPEATS, joint_errors
+
+        rows = [dict(fold=1, truth='a', keep_text=t, keep_image=v, product=p)
+                for t, v, p in [('a', 'a', 'a'), ('b', 'b', 'a')]]
+        self.assertEqual(joint_errors(rows), {'both_wrong': 1, 'still_wrong': 0, 'expected': 0.5})
+        rows[0]['fold'] = 0
+        self.assertEqual(joint_errors(rows)['expected'], 1.0)
+
+        # Each image votes for its true class, each text contributes equally.
+        y = np.array([0, 2, 1, 0, 1, 2])
+        prior, left = np.full(3, 1 / 3), np.ones((len(y), 3))
+        right, dual = np.eye(3)[y], np.eye(3)
+        args = (123, 4, y, left, right, dual, prior, 0.25)
+        unrestricted, matched, unmoved = fold_permutations(*args, right + prior, y)
+        np.testing.assert_array_equal(matched, np.tile(y, (REPEATS, 1)))
+        self.assertTrue(np.any(unrestricted != matched))
+        self.assertTrue(np.any(unmoved < len(y)))
+        expected = []
+        for pred in unrestricted:
+            m = measures(y, pred)
+            expected.append([m['accuracy'], m['macro_f1'], m['f1'][1], m['score']])
+        block = (np.arange(len(y)), (unrestricted, matched, unmoved))
+        rows = merge_folds(y, [block], expected)
+        self.assertEqual(summarize({'123': rows}, [123], [2, 2, 2])['mean'], [1, 1, 1])
+        with self.assertRaises(AssertionError):
+            merge_folds(y, [block, block], expected)
+        with self.assertRaises(AssertionError):
+            fold_permutations(*args, right + prior + 0.01, y)
+        rows[0][0] += 1
+        with self.assertRaises(AssertionError):
+            summarize({'123': rows}, [123], [2, 2, 2])
+
     def test_visual_groups(self):
         from visual_groups import join, extra_edges
 

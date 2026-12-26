@@ -25,11 +25,15 @@ def read(path):
 
 def resolve_fonts(folder):
     if folder is None:
-        root = Path(os.environ.get('LOCALAPPDATA', Path.home() / '.cache')) / 'TectonicProject'
-        candidate = next(root.rglob('FandolSong-Regular.otf'), None)
+        paths = [Path.home() / 'AppData' / 'Local', Path.home() / '.cache']
+        if os.environ.get('LOCALAPPDATA'):
+            paths.insert(0, Path(os.environ['LOCALAPPDATA']))
+        candidate = next((p for path in paths for p in (path / 'TectonicProject').rglob(
+            'FandolSong-Regular.otf') if (p.parent / 'texgyretermes-regular.otf').is_file()), None)
         if candidate:
             folder = candidate.parent
-    if not folder or not (folder / 'texgyretermes-regular.otf').is_file():
+    if not folder or not all((folder / name).is_file() for name in (
+            'FandolSong-Regular.otf', 'texgyretermes-regular.otf')):
         raise ValueError('Point --fonts at FandolSong-Regular.otf and texgyretermes-regular.otf')
     return (
         FontProperties(fname=folder / 'FandolSong-Regular.otf', size=12),

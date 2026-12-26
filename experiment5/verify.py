@@ -737,7 +737,9 @@ def verify_new_round(folder, old_parts, truth, identity, partitions):
     assert decision['seeds'] == list(NEW_SEEDS)
     order = ['accuracy', 'macro_f1', 'neutral_f1', 'score']
     assert decision['delta_order'] == order
-    differences, all_scores, nulls = [], [], []
+    from pairing import joint_errors, summarize
+
+    differences, all_scores, nulls, overlaps = [], [], [], []
     for index, seed in enumerate(NEW_SEEDS):
         sub = area / f'seed{seed}'
         ev, manifest, parts, labels, _ = verify_seed(sub, OUTER)
@@ -749,6 +751,7 @@ def verify_new_round(folder, old_parts, truth, identity, partitions):
         rows, metrics, shuffles = kernel_trial(sub, parts, manifest['models'], ratios)
         all_scores.append(metrics)
         nulls.append(shuffles)
+        overlaps.append(joint_errors(rows))
         da = [a - b for a, b in zip(vector(metrics['product']), vector(metrics['fusion']))]
         close_list(decision['deltas'][index], da, 'Paired difference')
         differences.append(da)
@@ -792,6 +795,11 @@ def verify_new_round(folder, old_parts, truth, identity, partitions):
             lower = int(h)
             quantile = values[lower] + (h - lower) * (values[lower + 1] - values[lower])
             assert_close(sub[j], quantile, 'Permutation quantile')
+    audit = load_json(area / 'pairing.json')
+    assert audit.pop('overlap') == overlaps, 'Joint error counts'
+    counts = [sum(k == label for k in truth.values()) for label in LABELS]
+    assert audit == summarize(audit['records'], NEW_SEEDS, counts), 'Post-hoc permutation summary'
+    print('PASS within-label image permutation counts, means and quantiles')
     return decision['deployed']
 
 

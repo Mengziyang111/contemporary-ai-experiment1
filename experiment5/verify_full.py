@@ -1,6 +1,6 @@
 """Independent replay of visual groups, similarity estimates, missing inputs and group intervals.
 
-Run verify.py first. This deeper check uses the course archive and frozen features,
+This deeper check uses the course archive and frozen features,
 but never reuses a fitted classification head or the training kernel implementation.
 """
 
@@ -19,6 +19,7 @@ from threadpoolctl import threadpool_limits
 
 from dataset import ROOT, LABELS, image
 from verify import LOCKED, NEW_SEEDS, T_VIEW, V_VIEW, RAW_COLS
+from pairing import fold_permutations, merge_folds, summarize, joint_errors
 
 
 def read_csv(file):
@@ -78,7 +79,7 @@ def ref_similarity(views, train, valid, names):
     return zt @ zt.T, z[valid] @ zt.T
 
 
-def check_kernel(views, y, tr, va, rows, training):
+def check_kernel(views, y, tr, va, rows, training, trial=None):
     t, qt = ref_similarity(views, tr, va, T_VIEW)
     v, qv = ref_similarity(views, tr, va, V_VIEW)
     w = LOCKED['image_weight']
@@ -103,6 +104,17 @@ def check_kernel(views, y, tr, va, rows, training):
                 )
             pred = np.argmax(scores, axis=1)
             assert [LABELS[i] for i in pred] == [r[label] for r in rows]
+
+    if trial is not None:
+        assert training
+        predicted = (actual / prior ** LOCKED['beta']).argmax(1)
+        assert [LABELS[i] for i in predicted] == [r['product'] for r in rows]
+        left = np.exp(LOCKED['gamma'] * (1 - w) * (qt - 1))
+        right = np.exp(LOCKED['gamma'] * w * (qv - 1))
+        image_only = np.array([LABELS.index(r['keep_image']) for r in rows])
+        return fold_permutations(
+            *trial, y[va], left, right, reg.dual_coef_, prior, LOCKED['beta'], actual, image_only
+        )
 
 
 def intervals(report, groups, frames):
@@ -164,7 +176,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
     parser.add_argument('--out', type=Path, default=ROOT / 'results')
+    parser.add_argument('--write-pairing', action='store_true', help='Record the post-hoc diagnostic in a fresh run.')
     a = parser.parse_args()
+    if a.write_pairing and a.out.resolve().is_relative_to((ROOT / 'results').resolve()):
+        parser.error('Use a separate --out when writing the diagnostic.')
     if not __debug__:
         parser.error('Run without -O')
     from nested_heads import read_features
@@ -174,7 +189,7 @@ def main():
     views, _ = read_views(data, features)
     folder = a.out / 'confirmation'
     edges(data, folder)
-    frames = []
+    frames, paired = [], {}
     y = data['y']
     for seed in NEW_SEEDS:
         sub = folder / f'seed{seed}'
@@ -186,9 +201,12 @@ def main():
         )
         frames.append([{**b, **r} for r, b in zip(rows, baseline)])
         fold = np.array([int(r['fold']) for r in rows])
+        blocks = []
         for k in range(5):
             tr, va = np.flatnonzero(fold != k), np.flatnonzero(fold == k)
-            check_kernel(views, y, tr, va, [rows[i] for i in va], True)
+            block = check_kernel(views, y, tr, va, [rows[i] for i in va], True, (seed, k))
+            blocks.append((va, block))
+        paired[str(seed)] = merge_folds(y, blocks, read(sub / 'kernel.json')['shuffle_values'])
         print('PASS independent sklearn prediction replay and missing inputs:', seed, flush=True)
     report = read(folder / 'decision.json')
     if report['deployed'] == 'product':
@@ -197,6 +215,14 @@ def main():
         print('PASS independent full-data refit and all raw test scores', flush=True)
     groups = np.array([int(r['component']) for r in read_csv(folder / 'groups.csv')])
     intervals(report, groups, frames)
+    audit = summarize(paired, NEW_SEEDS, np.bincount(y, minlength=3).tolist())
+    audit['overlap'] = [joint_errors(frame) for frame in frames]
+    path = folder / 'pairing.json'
+    if a.write_pairing:
+        path.write_text(json.dumps(audit, separators=(',', ':')) + '\n', encoding='utf8', newline='\n')
+    else:
+        assert read(path) == audit
+    print('PASS unrestricted shuffle replay and within-label image permutations', audit['mean'])
 
 
 if __name__ == '__main__':

@@ -41,8 +41,8 @@ def main():
         run('siglip_features.py', archive, *device)
     run('run.py', archive, '--out', out, *(['--frozen'] if a.frozen else []))
     run('diagnostics.py', archive, '--out', out, '--write')
+    run('verify_full.py', archive, '--out', out, '--write-pairing')
     run('verify.py', '--archive', archive, '--out', out)
-    run('verify_full.py', archive, '--out', out)
     changed = []
     files = [f for f in sorted(release.rglob('*')) if f.is_file()]
     for src in files:
