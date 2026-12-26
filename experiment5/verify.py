@@ -38,12 +38,6 @@ METHODS = [
     'first_rule',
     'fixed_rule',
     'late_clip',
-    'without_sig',
-    'without_sig_text',
-    'without_sig_image',
-    'both_frames',
-    'without_patches',
-    'without_pool',
     'no_flip',
     'majority',
     *HEADS,
@@ -868,6 +862,14 @@ def main():
     verify_final(folder, test, scores, truth, selected)
     if args.archive:
         verify_archive(args.archive, output, parts, truth, test, manifest)
+        extra = folder / 'confirmation' / 'diagnostics.json'
+        if extra.is_file():
+            from diagnostics import analyze as sensitivity
+
+            assert load_json(extra) == sensitivity(args.archive, folder), 'Fixed-subset diagnostics'
+            print('PASS conflicting input labels and fixed-subset sensitivity metrics')
+        elif folder.resolve() == (ROOT / 'results').resolve():
+            raise FileNotFoundError(extra)
         print(
             'PASS original labels, duplicate groups, dataset fingerprint and exact test template bytes'
         )

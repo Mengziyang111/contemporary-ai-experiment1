@@ -98,23 +98,22 @@ class Checks(unittest.TestCase):
             self.assertTrue((before[key] >= 0).all())
 
     def test_canonical_columns(self):
-        from fusion import HEADS, TEXT
-        from compare import compare
+        from fusion import HEADS
+        from compare import compare, select
 
         rng = np.random.default_rng(23)
         heads = {h: rng.dirichlet(np.ones(3), 120) for h in HEADS}
-        cfg = dict(gate='entropy', alpha=0.6, beta=0.45)
-        info = dict(
-            weights={k: 0.25 for k in TEXT},
-            prior=[0.3, 0.2, 0.5],
-            best={'entropy': {'cfg': cfg}},
-            selected={'cfg': cfg},
-            singles=dict(text=cfg, image=cfg),
-            meta=fit_models(heads['clean_cls'], heads['views'], np.arange(120) % 3),
-        )
+        # Use the production selector, so all four gate families are present.
+        info, _, _ = select(heads, np.arange(120)%3)
         a = compare(heads, info)[0]
         b = compare(dict(reversed(list(heads.items()))), info)[0]
+        from verify import METHODS, K_METHODS, REFERENCE
+        from confirm import CONTROLS
         self.assertEqual(list(a), list(b))
+        self.assertEqual(list(a), METHODS)
+        self.assertEqual(list(CONTROLS), K_METHODS)
+        self.assertTrue(set(REFERENCE).issubset(a))
+        self.assertFalse(set(REFERENCE).intersection(K_METHODS))
         for key in a:
             np.testing.assert_array_equal(a[key], b[key])
 

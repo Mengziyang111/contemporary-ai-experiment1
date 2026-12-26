@@ -40,6 +40,7 @@ def main():
         run('uncropped.py', archive, *device)
         run('siglip_features.py', archive, *device)
     run('run.py', archive, '--out', out, *(['--frozen'] if a.frozen else []))
+    run('diagnostics.py', archive, '--out', out, '--write')
     run('verify.py', '--archive', archive, '--out', out)
     run('verify_full.py', archive, '--out', out)
     changed = []
